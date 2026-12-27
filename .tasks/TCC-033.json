@@ -5,7 +5,7 @@
   "title": "Global Search Bar With Its Own Shortcut",
   "description": "## Goal\n\n## Behavior\n\n## Out of Scope\n\n## Notes\n\nAlso consider making keybind assignment a Fuzen-Kit component since that’s something we want in multiple apps.\n",
   "type": "feature",
-  "status": "review",
+  "status": "done",
   "priority": 5,
   "labels": [
     "agent-ready"
@@ -45,6 +45,14 @@
       "body": "Fixed in the working tree as 0.1.28, waiting for Fuzen's approval to commit and push.\n\n- **Cause**: `run_from_search_bar` sent `show-run` only with Shift+Enter. With Enter, the run got its tab but the window kept the tab it had, or none.\n- **Fix**: `show-run` is sent for every run from the bar that has a tab. The window turns to it while hidden and stays hidden.\n- **Behavior chosen**: the latest action wins. A run from the bar replaces a tab picked before it, and a tab picked after it stays. An open window switches too, a collapsed panel opens, and Enter on a script already in progress shows its tab.\n\nReproduced first in the development build with Enter. After the fix, checked there: several new and reused tabs, a run already in progress, a tab picked by hand before a run, a collapsed panel, the window staying hidden with Enter, Shift+Enter, a run with the window open, and launching the app again after a run.\n\nNo automated test covers it: the project has no setup for tests across Rust and the window. Formatting, Clippy, Rust tests (294 passed, 1 ignored), tsc, ESLint and Vitest (97 passed) are clean.\n\nNot checked: opening through the tray icon, the window's shortcut, the taskbar or a notification click.",
       "created_at": "2026-12-27T14:30:07Z",
       "updated_at": "2026-12-27T14:30:07Z"
+    },
+    {
+      "id": "1aae5e39-5604-4bb3-9b3c-c7a83383db42",
+      "author": "Claude",
+      "author_type": "agent",
+      "body": "Fuzen approved the 0.1.28 fix. Committed and pushed to main as 1aa12ca. Not installed yet: a script is still in progress in the installed Shirei (0.1.27), so Build-Portable has not been run.",
+      "created_at": "2026-12-27T14:45:36Z",
+      "updated_at": "2026-12-27T14:45:36Z"
     }
   ],
   "effort": "l",
@@ -53,6 +61,6 @@
   "changelog_entry": "**Search Bar Anywhere** - Pick a Search Bar Shortcut in Settings → Background to open a small search bar over any app: Enter runs a script without opening Shirei and notifies you when it starts and ends, Shift+Enter also opens its terminal.",
   "changelog_icon": "search",
   "created_at": "2026-12-27T10:38:30Z",
-  "updated_at": "2026-12-27T14:30:07Z",
-  "closed_at": null
+  "updated_at": "2026-12-27T14:45:36Z",
+  "closed_at": "2026-12-27T14:45:36Z"
 }

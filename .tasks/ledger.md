@@ -6,7 +6,6 @@
 
 ### Features
 
-- **TCC-033** - **Search Bar Anywhere** - Pick a Search Bar Shortcut in Settings → Background to open a small search bar over any app: Enter runs a script without opening Shirei and notifies you when it starts and ends, Shift+Enter also opens its terminal.
 - **TCC-032** - **Start Tab** - Choose what the list shows when Shirei starts: All, Favorites, Recent, a virtual folder, or the place you used last (Settings → Background).
 - **TCC-025** - **Right-Side Details Inspector** - Moved entry details into a full-height, resizable, collapsible right pane so clicking scripts no longer shifts the entry list or terminal upward.
 - **TCC-006** - **Virtual Folders** - Group scripts across folders using manual picks, case-insensitive glob pattern rules, or both, with a new Virtual Folders section in the sidebar.

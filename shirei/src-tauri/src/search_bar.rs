@@ -168,8 +168,8 @@ pub async fn resize_search_bar(app: AppHandle, height: f64) {
     }
 }
 
-/// Runs an entry from the bar, which closes. With `open`, Shirei then shows the run's tab; otherwise a notification says
-/// it started, and the usual one says how it ended. When it can't start, the bar comes back to say why.
+/// Runs an entry from the bar, which closes, and makes its tab the one Shirei shows. With `open`, Shirei comes forward;
+/// otherwise a notification says it started, and the usual one says how it ended. When it can't start, the bar comes back to say why.
 #[tauri::command]
 pub async fn run_from_search_bar(
     app: AppHandle,
@@ -198,10 +198,14 @@ pub async fn run_from_search_bar(
         _ => (None, false),
     };
     let _ = app.emit(RAN_EVENT, run.filter(|_| reused));
-    if open && let Some(run) = run {
-        focus_main_window(&app);
+    // Sent without `open` too: the window, hidden or not, turns to this run's tab, so it's the one shown when the user
+    // next opens Shirei.
+    if let Some(run) = run {
         let _ = app.emit(SHOW_RUN_EVENT, run);
-        return Ok(());
+        if open {
+            focus_main_window(&app);
+            return Ok(());
+        }
     }
     let already_running = run.is_some() && run == in_progress && !reused;
     background::run_started(&app, &title, &started, already_running);

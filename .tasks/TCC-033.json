@@ -5,7 +5,7 @@
   "title": "Global Search Bar With Its Own Shortcut",
   "description": "## Goal\n\n## Behavior\n\n## Out of Scope\n\n## Notes\n\nAlso consider making keybind assignment a Fuzen-Kit component since that’s something we want in multiple apps.\n",
   "type": "feature",
-  "status": "done",
+  "status": "review",
   "priority": 5,
   "labels": [
     "agent-ready"
@@ -29,13 +29,30 @@
       "body": "Built in 0.1.27 as decided: `search_bar.rs` (window and `run_from_search_bar`), `SearchBar.tsx`, `searchBar.ts`, and `ShortcutTarget` in the core.\n\nMinor calls made while building:\n- With Settings → Runs on Ask or Focus Existing, Enter on a script already in progress doesn't start it again; the notification says Already Running.\n- The two shortcuts can't have the same keys (`UsedHere`).\n- A click on a row runs it, as Enter does. A Detached script gets no end notification, since nothing tells the app when it ends.\n- A script that can't start brings the bar back with the reason.\n\nChecked in the development build with throwaway scripts: the shortcut opens and closes the bar with the focus in its field; start and end notifications (success and exit code 3); Already Running; second Enter on a script that asks; Shift+Enter opens its tab; a reused tab shows the new output; Escape, and another window coming forward, close it; the error for a script that can't start; Settings, in light; the bar, in dark and light.\n\nNot checked at the time of the commit: clicking the start notification (same target and handler as the existing end notification), an elevated script, a second monitor, and Windows Native notifications.\n\nFormatting, Clippy, Rust tests (294 passed, 1 ignored), tsc, ESLint, Vitest (97 passed) and the UI build are clean.\n\nFollow-ups filed: APPS-042 (shared shortcut picker).",
       "created_at": "2026-12-27T13:22:28Z",
       "updated_at": "2026-12-27T13:22:28Z"
+    },
+    {
+      "id": "b6edaf70-3736-431a-a4c8-8fc054e10b94",
+      "author": "Claude",
+      "author_type": "agent",
+      "body": "Reopened after Fuzen's test of 0.1.27: a script run from the search bar gets its terminal, but Shirei doesn't switch to it. Opening Shirei should show the most recently used terminal.",
+      "created_at": "2026-12-27T14:26:57Z",
+      "updated_at": "2026-12-27T14:26:57Z"
+    },
+    {
+      "id": "e07ec501-8588-465f-babb-72643026520b",
+      "author": "Claude",
+      "author_type": "agent",
+      "body": "Fixed in the working tree as 0.1.28, waiting for Fuzen's approval to commit and push.\n\n- **Cause**: `run_from_search_bar` sent `show-run` only with Shift+Enter. With Enter, the run got its tab but the window kept the tab it had, or none.\n- **Fix**: `show-run` is sent for every run from the bar that has a tab. The window turns to it while hidden and stays hidden.\n- **Behavior chosen**: the latest action wins. A run from the bar replaces a tab picked before it, and a tab picked after it stays. An open window switches too, a collapsed panel opens, and Enter on a script already in progress shows its tab.\n\nReproduced first in the development build with Enter. After the fix, checked there: several new and reused tabs, a run already in progress, a tab picked by hand before a run, a collapsed panel, the window staying hidden with Enter, Shift+Enter, a run with the window open, and launching the app again after a run.\n\nNo automated test covers it: the project has no setup for tests across Rust and the window. Formatting, Clippy, Rust tests (294 passed, 1 ignored), tsc, ESLint and Vitest (97 passed) are clean.\n\nNot checked: opening through the tray icon, the window's shortcut, the taskbar or a notification click.",
+      "created_at": "2026-12-27T14:30:07Z",
+      "updated_at": "2026-12-27T14:30:07Z"
     }
   ],
   "effort": "l",
   "template": "feature",
+  "review_since": "2026-12-27T14:30:07Z",
   "changelog_entry": "**Search Bar Anywhere** - Pick a Search Bar Shortcut in Settings → Background to open a small search bar over any app: Enter runs a script without opening Shirei and notifies you when it starts and ends, Shift+Enter also opens its terminal.",
   "changelog_icon": "search",
   "created_at": "2026-12-27T10:38:30Z",
-  "updated_at": "2026-12-27T13:22:28Z",
-  "closed_at": "2026-12-27T13:22:28Z"
+  "updated_at": "2026-12-27T14:30:07Z",
+  "closed_at": null
 }

@@ -176,7 +176,8 @@ fn reveal_main_window(
     window: WebviewWindow,
     backdrop: State<'_, appearance::Backdrop>,
 ) {
-    show_started_window(&window);
+    // Best effort: the tray icon and a second launch show it too.
+    let _ = tauri_plugin_fuzen_updater::show_window_on_startup(&window);
     if window.is_visible().unwrap_or(false) {
         appearance::sync_window_on_show(&app, &window, true, &backdrop);
     }
@@ -274,20 +275,9 @@ fn show_main_window_if_still_hidden(window: WebviewWindow) {
     thread::spawn(move || {
         thread::sleep(SHOW_WINDOW_FALLBACK_DELAY);
         if !window.is_visible().unwrap_or(true) {
-            show_started_window(&window);
+            let _ = tauri_plugin_fuzen_updater::show_window_on_startup(&window);
         }
     });
-}
-
-/// Shows and focuses the window of an app that just started. After a silent update, the updater puts it back as it was
-/// instead (hidden, minimized or behind the window in use), without taking the focus.
-fn show_started_window(window: &WebviewWindow) {
-    if tauri_plugin_fuzen_updater::restore_window_after_update(window).unwrap_or(false) {
-        return;
-    }
-    // Best effort: the tray icon and a second launch show it too.
-    let _ = window.show();
-    let _ = window.set_focus();
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]

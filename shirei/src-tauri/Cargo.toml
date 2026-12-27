@@ -31,10 +31,10 @@ tauri-plugin-dialog = "2"
 tauri-plugin-global-shortcut = "2.4.1"
 tauri-plugin-notification = "2.8.0"
 # Kept at the version of package.json's @fuzen/ui.
-fuzen-launch = { git = "https://github.com/Fuzen777/Fuzen-Kit", tag = "v0.9.2" }
-tauri-plugin-fuzen-title-bar = { git = "https://github.com/Fuzen777/Fuzen-Kit", tag = "v0.9.2" }
-tauri-plugin-fuzen-notifications = { git = "https://github.com/Fuzen777/Fuzen-Kit", tag = "v0.9.2" }
-tauri-plugin-fuzen-updater = { git = "https://github.com/Fuzen777/Fuzen-Kit", tag = "v0.9.2" }
+fuzen-launch = { git = "https://github.com/Fuzen777/Fuzen-Kit", tag = "v0.9.3" }
+tauri-plugin-fuzen-title-bar = { git = "https://github.com/Fuzen777/Fuzen-Kit", tag = "v0.9.3" }
+tauri-plugin-fuzen-notifications = { git = "https://github.com/Fuzen777/Fuzen-Kit", tag = "v0.9.3" }
+tauri-plugin-fuzen-updater = { git = "https://github.com/Fuzen777/Fuzen-Kit", tag = "v0.9.3" }
 
 # Showing a file in the default folder app and opening it in its editor without the shell's dialogs (shell.rs).
 [target.'cfg(windows)'.dependencies]

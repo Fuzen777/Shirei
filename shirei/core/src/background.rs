@@ -8,6 +8,7 @@ use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
 use crate::runner::{RunInfo, RunState};
+use crate::virtual_folders::VirtualFolderId;
 
 /// The argument Windows starts the app with at sign-in (Start with Windows), so it starts in the tray.
 pub const IN_TRAY_ARG: &str = "--in-tray";
@@ -253,8 +254,25 @@ pub fn disable_autostart() -> io::Result<()> {
     }
 }
 
+/// Where the list opens when the app starts. Running isn't offered: nothing runs yet at that point.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase", tag = "kind")]
+#[ts(export)]
+pub enum StartTab {
+    #[default]
+    All,
+    Favorites,
+    Recent,
+    /// A virtual folder deleted since opens every entry.
+    VirtualFolder {
+        id: VirtualFolderId,
+    },
+    /// The place picked last in the sidebar, which the UI remembers.
+    LastUsed,
+}
+
 /// Settings → Background, kept in `settings.json`.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase", default)]
 #[ts(export)]
 pub struct BackgroundSettings {
@@ -265,6 +283,8 @@ pub struct BackgroundSettings {
     pub start_with_windows: bool,
     /// Whether the first run's steps (the shortcut, then Start with Windows) were done or skipped.
     pub setup_done: bool,
+    /// What the list shows when the app starts, not when the window comes back from the tray.
+    pub start_tab: StartTab,
 }
 
 /// A global shortcut: modifiers and one key, by its Windows virtual key code.
@@ -402,6 +422,19 @@ pub fn format_duration(milliseconds: u64) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_start_tab_is_all_until_one_is_saved() {
+        let older: BackgroundSettings = serde_json::from_str(r#"{"setupDone":true}"#).unwrap();
+        assert_eq!(older.start_tab, StartTab::All);
+
+        let start_tab = StartTab::VirtualFolder {
+            id: VirtualFolderId("0123abcd".into()),
+        };
+        let json = serde_json::to_string(&start_tab).unwrap();
+        assert_eq!(json, r#"{"kind":"virtualFolder","id":"0123abcd"}"#);
+        assert_eq!(serde_json::from_str::<StartTab>(&json).unwrap(), start_tab);
+    }
 
     fn shortcut(ctrl: bool, alt: bool, shift: bool, win: bool, key_code: u8) -> Shortcut {
         Shortcut {

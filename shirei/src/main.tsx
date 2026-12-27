@@ -8,6 +8,7 @@ import { App } from "./App"
 import { NotificationProvider } from "./components/NotificationProvider"
 import {
   appearanceOptions,
+  backgroundOptions,
   getAppInfo,
   notificationOptions,
   onAppearanceChanged,
@@ -16,6 +17,7 @@ import {
 } from "./api"
 import { prefersReducedMotion } from "./motion"
 import { limitPageMenu } from "./shortcuts"
+import { readLastPlace, startPlace } from "./startPlace"
 import { configureTerminals } from "./terminals"
 import { applyAppearance, applySystemTheme } from "./theme"
 import "./index.css"
@@ -40,15 +42,17 @@ if (isToastOverlay) {
   const queryClient = new QueryClient()
   registerChangelogIcons(changelogIcons)
 
-  // Read before the first render: the page's colors, backdrop and notification preferences depend on saved settings.
-  const [appInfo, appearance, notifications] = await Promise.all([
+  // Read before the first render: the page's colors, backdrop, notification preferences and start tab depend on saved settings.
+  const [appInfo, appearance, notifications, background] = await Promise.all([
     getAppInfo(),
     appearanceOptions(),
     notificationOptions(),
+    backgroundOptions(),
   ])
   queryClient.setQueryData(queryKeys.appInfo, appInfo)
   queryClient.setQueryData(queryKeys.appearance, appearance)
   queryClient.setQueryData(queryKeys.notifications, notifications)
+  queryClient.setQueryData(queryKeys.background, background)
   configureTerminals(appInfo.windowsBuild)
   applySystemTheme(appInfo.systemTheme)
   applyAppearance(appearance, appInfo)
@@ -62,7 +66,7 @@ if (isToastOverlay) {
     <StrictMode>
       <QueryClientProvider client={queryClient}>
         <NotificationProvider>
-          <App />
+          <App initialPlace={startPlace(background.startTab, readLastPlace())} />
         </NotificationProvider>
       </QueryClientProvider>
     </StrictMode>,

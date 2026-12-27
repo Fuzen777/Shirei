@@ -156,6 +156,7 @@ title: AGENTS
 - **Start with Windows**: direct `HKCU`-only startup registry management (`shirei-core/src/background.rs`), named Shirei with `--in-tray`, writing `HKCU\...\Run` and `StartupApproved\Run` (plus best-effort cleanup of any stray legacy `HKLM` entry so elevated launches never leave duplicate startup entries). `save_background_options` never enables it in a development build, and `background::start` enables it again at each start of a release build where it is on, so the entry follows the exe. A start with `--in-tray` (and a tray icon) skips the fallback show, `StartedInTray` is managed before `Backdrop` and `Library` so `app_info.startedInTray` can never race, and a second launch with `--in-tray` is ignored instead of focusing the window.
 - **Escape**: menus (`Popover` calls `preventDefault`), dialogs, toasts, fields that revert and the terminal's find bar stop it first; the search field and the list clear the search, then the selection; what is left reaches the window's listener in `App`, which clears a search typed elsewhere, then hides the window. Nothing in a terminal (`.xterm`) reaches it.
 - `background.setupDone` ends the first steps' card for good.
+- **Start Tab**: `background.startTab` (`StartTab`, tagged by `kind`) is read in `main.tsx` before the first render, and `startPlace.ts` turns it into `App`'s first `Place`. The last place picked is in `localStorage` (`shirei.lastPlace`), saved by `selectPlace` only, so a fallback to All never overwrites it.
 
 ### Appearance
 

@@ -1,11 +1,14 @@
+import type { StartTab } from "../bindings/StartTab"
 import { strings } from "../strings"
 import { CAN_START_WITH_WINDOWS, useBackground } from "../useBackground"
+import { useVirtualFolders } from "../useLibrary"
 import { Card } from "./Card"
-import { Checkbox } from "./Field"
+import { Checkbox, Field, SelectInput } from "./Field"
 import { Section } from "./Section"
+import { SegmentedControl } from "./SegmentedControl"
 import { ShortcutField } from "./ShortcutField"
 
-/** Settings → Background: the shortcut and Start with Windows, each saved the moment it changes. */
+/** Settings → Background: the shortcut, Start with Windows and the start tab, each saved the moment it changes. */
 export function BackgroundSection() {
   const background = useBackground()
   const options = background.options
@@ -34,7 +37,68 @@ export function BackgroundSection() {
             {CAN_START_WITH_WINDOWS ? strings.background.startWithWindowsHint : strings.background.startWithWindowsDevelopment}
           </p>
         </div>
+        <StartTabField startTab={options.startTab} onChange={(startTab) => void background.save({ startTab })} />
       </Card>
     </Section>
+  )
+}
+
+interface StartTabFieldProps {
+  startTab: StartTab
+  onChange: (startTab: StartTab) => void
+}
+
+/** What the list shows when the app starts; Virtual Folder adds the list of folders to pick from. */
+function StartTabField({ startTab, onChange }: StartTabFieldProps) {
+  const text = strings.background
+  const virtualFolders = useVirtualFolders().data ?? []
+  const chosenFolder =
+    startTab.kind === "virtualFolder" ? virtualFolders.find((folder) => folder.id === startTab.id) : undefined
+  const noFolders = virtualFolders.length === 0
+
+  const chooseKind = (kind: StartTab["kind"]) => {
+    if (kind !== "virtualFolder") onChange({ kind })
+    else if (!noFolders) onChange({ kind, id: virtualFolders[0].id })
+  }
+
+  return (
+    <Field label={text.startTab} hint={text.startTabHint}>
+      <SegmentedControl
+        label={text.startTab}
+        options={[
+          { value: "all", label: text.startTabs.all },
+          { value: "favorites", label: text.startTabs.favorites },
+          { value: "recent", label: text.startTabs.recent },
+          {
+            value: "virtualFolder",
+            label: text.startTabs.virtualFolder,
+            hint: noFolders ? text.noVirtualFolders : undefined,
+            disabled: noFolders,
+          },
+          { value: "lastUsed", label: text.startTabs.lastUsed },
+        ]}
+        value={startTab.kind}
+        onChange={chooseKind}
+      />
+      {startTab.kind === "virtualFolder" && !noFolders && (
+        <SelectInput
+          aria-label={text.startFolder}
+          className="w-64"
+          value={chosenFolder?.id ?? ""}
+          onChange={(event) => onChange({ kind: "virtualFolder", id: event.target.value })}
+        >
+          {!chosenFolder && (
+            <option value="" disabled>
+              {text.chooseStartFolder}
+            </option>
+          )}
+          {virtualFolders.map((folder) => (
+            <option key={folder.id} value={folder.id}>
+              {folder.name}
+            </option>
+          ))}
+        </SelectInput>
+      )}
+    </Field>
   )
 }

@@ -468,13 +468,13 @@ export function onShowRun(handler: (run: RunId) => void): Promise<UnlistenFn> {
   return listen<RunId>(SHOW_RUN_EVENT, (event) => handler(event.payload))
 }
 
-/** Settings → Background: the shortcut, Start with Windows, and whether the first run's steps are done. */
+/** Settings → Background: the shortcut, Start with Windows, the start tab, and whether the first run's steps are done. */
 export function backgroundOptions(): Promise<BackgroundSettings> {
-  if (!isTauri()) return Promise.resolve({ shortcut: null, startWithWindows: false, setupDone: true })
+  if (!isTauri()) return Promise.resolve({ shortcut: null, startWithWindows: false, setupDone: true, startTab: { kind: "all" } })
   return invoke<BackgroundSettings>("background_options")
 }
 
-/** Saves Start with Windows (release builds only) and whether the first run's steps are done; the shortcut is
+/** Saves Start with Windows (release builds only), the start tab and whether the first run's steps are done; the shortcut is
  * `changeShortcut`'s. Gives the settings as saved. */
 export function saveBackgroundOptions(options: BackgroundSettings): Promise<BackgroundSettings> {
   if (!isTauri()) return Promise.resolve(options)

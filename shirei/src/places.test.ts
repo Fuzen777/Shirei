@@ -3,7 +3,7 @@ import type { Entry } from "./bindings/Entry"
 import type { ResolvedVirtualFolder } from "./bindings/ResolvedVirtualFolder"
 import { UNCONFIGURED } from "./testEntries"
 import type { Root } from "./bindings/Root"
-import { entriesIn, entryId, folderTree, placeIsWithin, samePlace } from "./places"
+import { entriesIn, entryId, folderIsGone, folderTree, placeIsWithin, samePlace } from "./places"
 
 function root(id: string, name: string, enabled = true): Root {
   return { id, path: `C:\\${name}`, name, enabled, projectDepth: 2, configLocation: "inRoot" }
@@ -92,6 +92,16 @@ describe("entriesIn", () => {
     expect(samePlace({ kind: "virtualFolder", id: "vf000001" }, { kind: "virtualFolder", id: "vf000001" })).toBe(true)
     expect(samePlace({ kind: "virtualFolder", id: "vf000001" }, { kind: "virtualFolder", id: "vf000002" })).toBe(false)
     expect(samePlace({ kind: "virtualFolder", id: "vf000001" }, { kind: "favorites" })).toBe(false)
+  })
+})
+
+describe("folderIsGone", () => {
+  it("is true for a project with no entry left, once its root is scanned", () => {
+    expect(folderIsGone({ kind: "folder", root: "a", folders: ["Apps", "Removed"] }, entries, [])).toBe(true)
+    expect(folderIsGone({ kind: "folder", root: "a", folders: ["Apps", "Removed"] }, entries, ["a"])).toBe(false)
+    expect(folderIsGone({ kind: "folder", root: "a", folders: ["Apps"] }, entries, [])).toBe(false)
+    expect(folderIsGone({ kind: "folder", root: "empty", folders: [] }, entries, [])).toBe(false)
+    expect(folderIsGone({ kind: "favorites" }, entries, [])).toBe(false)
   })
 })
 

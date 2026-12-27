@@ -1,0 +1,40 @@
+{
+  "schema_version": 1,
+  "id": "TCC-032",
+  "aliases": [],
+  "title": "Start Tab Setting",
+  "description": "## Goal\n\n## Behavior\n\nOffer All / Favorites / Recent / Virtual Folder / Last used (running excluded since nothing is running at start)\n\nDefaults to All. Virtual folder reveals a dropdown so the user can pick from their VFs.\n\n## Out of Scope\n",
+  "type": "feature",
+  "status": "done",
+  "priority": 5,
+  "labels": [
+    "agent-ready"
+  ],
+  "order": 1000.0,
+  "parent": null,
+  "blocked_by": [],
+  "comments": [
+    {
+      "id": "730ebef0-fa1a-4126-ad0c-e6a0c3e6d311",
+      "author": "Claude",
+      "author_type": "agent",
+      "body": "## Design Decisions (2026-12-27)\n\n1. **When it applies**: Only when Shirei itself starts. Reopening the window from the tray or with the shortcut keeps the current place.\n2. **Last Used**: Restores any sidebar place, project folders included. Running falls back to All.\n\n**Current state**: `App.tsx` always starts with `useState<Place>(ALL_ENTRIES)`; nothing remembers the last place. Settings are kept per section in `settings.json` (`core/src/settings.rs`).\n\n**Assumed, not discussed** (offered as defaults and accepted):\n- Start Tab sits in Settings → Background beside Start with Windows: a segmented control of five choices, with a dropdown under it when Virtual Folder is picked.\n- A place that no longer exists opens All.\n- Virtual Folder is disabled when there are none.\n- Changing the setting takes effect at the next start.\n- Last Used ignores searches and the Settings page.\n- The attached screenshot was added by accident; removed.\n\n**Effort (`s`)**: One stored setting, one settings control and the starting place; no change to the index or runs.",
+      "created_at": "2026-12-27T09:43:50Z",
+      "updated_at": "2026-12-27T09:43:50Z"
+    },
+    {
+      "id": "d9b7735c-da85-43cb-8dda-3c28277f267b",
+      "author": "Claude",
+      "author_type": "agent",
+      "body": "## Implementation Summary (2026-12-27)\n\n- **Changes**: Settings → Background → Start Tab (All, Favorites, Recent, Virtual Folder with a dropdown, Last Used), applied only when the app starts. Shipped in 0.1.25.\n- **Verification**: `Scripts\\Check.cmd` passed (285 Rust tests, 92 UI tests, Clippy, ESLint, tsc). In the development build, driven over DevTools with the page reloaded as the start: All by default, Favorites, Recent, a chosen virtual folder, a deleted virtual folder (opens All), Last Used on a project folder with Settings open, a project folder removed then put back, Running (opens All), and Virtual Folder disabled with no virtual folders. All passed.\n- **Decided autonomously**: Picking Virtual Folder selects the first one until another is picked. A project folder that loses its last script now shows All, at any time, as a removed root or virtual folder already did. The last place is kept with the window's other view choices, not in `settings.json`.",
+      "created_at": "2026-12-27T09:48:56Z",
+      "updated_at": "2026-12-27T09:48:56Z"
+    }
+  ],
+  "effort": "s",
+  "template": "feature",
+  "changelog_entry": "**Start Tab** - Choose what the list shows when Shirei starts: All, Favorites, Recent, a virtual folder, or the place you used last (Settings → Background).",
+  "created_at": "2026-12-27T09:23:50Z",
+  "updated_at": "2026-12-27T09:48:56Z",
+  "closed_at": "2026-12-27T09:48:56Z"
+}

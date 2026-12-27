@@ -31,7 +31,7 @@ export function useBackground() {
     }
   }
 
-  const save = async (changes: Partial<Pick<BackgroundSettings, "startWithWindows" | "setupDone">>) => {
+  const save = async (changes: Partial<Pick<BackgroundSettings, "startWithWindows" | "setupDone" | "startTab">>) => {
     if (!options) return
     try {
       saved(await saveBackgroundOptions({ ...options, ...changes }))

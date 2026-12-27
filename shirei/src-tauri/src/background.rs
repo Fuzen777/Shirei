@@ -181,7 +181,7 @@ pub fn background_options(library: State<'_, Library>) -> BackgroundSettings {
     library.settings.get().background
 }
 
-/// Saves Start with Windows and whether the first run's steps are done, adding or removing the app's entry among
+/// Saves Start with Windows, the start tab and whether the first run's steps are done, adding or removing the app's entry among
 /// Windows' startup apps (release builds only). The shortcut is `change_shortcut`'s, so it is kept as saved.
 #[tauri::command]
 pub fn save_background_options(
@@ -204,7 +204,8 @@ pub fn save_background_options(
         .update(|settings| {
             settings.background.start_with_windows = start_with_windows;
             settings.background.setup_done = options.setup_done;
-            settings.background
+            settings.background.start_tab = options.start_tab;
+            settings.background.clone()
         })
         .map_err(|error| error.to_string())
 }
@@ -240,7 +241,7 @@ pub fn change_shortcut(
         .settings
         .update(|settings| {
             settings.background.shortcut = shortcut;
-            settings.background
+            settings.background.clone()
         })
         .map_err(|error| ShortcutError::NotSaved {
             detail: error.to_string(),

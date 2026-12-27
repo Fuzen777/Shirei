@@ -187,6 +187,19 @@ export const strings = {
     startWithWindows: "Start with Windows",
     startWithWindowsHint: "Starts in the tray when you sign in.",
     startWithWindowsDevelopment: "Only the installed app starts with Windows.",
+    startTab: "Start Tab",
+    startTabHint: "What the list shows when Shirei starts. Reopening the window from the tray keeps your place.",
+    startTabs: {
+      all: "All",
+      favorites: "Favorites",
+      recent: "Recent",
+      virtualFolder: "Virtual Folder",
+      lastUsed: "Last Used",
+    },
+    noVirtualFolders: "Create a virtual folder first.",
+    startFolder: "Virtual Folder to Start On",
+    /** The folder list while the folder picked before no longer exists. */
+    chooseStartFolder: "Choose a Virtual Folder",
     notSaved: "Couldn't save the setting.",
     /** Key names in a shortcut, joined by `+`. */
     keys: { ctrl: "Ctrl", alt: "Alt", shift: "Shift", win: "Win", space: "Space" },

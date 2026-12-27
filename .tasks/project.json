@@ -2,7 +2,7 @@
   "schema_version": 1,
   "name": "Shirei",
   "prefix": "TCC",
-  "next_id": 29,
+  "next_id": 33,
   "default_template": null,
   "types": [
     {
@@ -118,6 +118,10 @@
     {
       "id": "milestone",
       "label": "Milestone"
+    },
+    {
+      "id": "ongoing",
+      "label": "Ongoing"
     }
   ],
   "templates": [],

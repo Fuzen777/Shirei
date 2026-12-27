@@ -79,6 +79,16 @@ export function placeIsWithin(place: Place, node: FolderNode): boolean {
   )
 }
 
+/** Whether a category or project holds no entry any more, once its root is scanned: the sidebar no longer lists it. */
+export function folderIsGone(place: Place, entries: readonly Entry[], scanning: readonly RootId[]): boolean {
+  return (
+    place.kind === "folder" &&
+    place.folders.length > 0 &&
+    !scanning.includes(place.root) &&
+    entriesIn(place, entries, new Set()).length === 0
+  )
+}
+
 /** An entry's identity as one string, to keep entries in sets and maps and as React keys. */
 export function entryId(key: EntryKey): string {
   return `${key.root}/${key.path}#${key.task ?? ""}`

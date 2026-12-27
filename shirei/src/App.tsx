@@ -49,10 +49,11 @@ import { DetailsDockContext, type DetailsDockSlot } from "./detailsDock"
 import { useDetailsLayout } from "./detailsLayout"
 import { prefersReducedMotion } from "./motion"
 import { ROOM_KEPT_ABOVE, usePanelLayout } from "./panelLayout"
-import { ALL_ENTRIES, type FolderNode, type Place } from "./places"
+import { ALL_ENTRIES, folderIsGone, type FolderNode, type Place } from "./places"
 import { folderIconFor, resolveEntryVisual } from "./icons"
 import { entryTitle } from "./search"
 import { inTerminal, isTextEntry, neighborRun, typesIntoSearch, windowShortcut } from "./shortcuts"
+import { saveLastPlace } from "./startPlace"
 import { strings } from "./strings"
 import { useAppearance } from "./useAppearance"
 import { useAddFolder, useConfigErrors, useEntries, useRoots, useVirtualFolders } from "./useLibrary"
@@ -100,12 +101,17 @@ function placeTitle(place: Place, rootName: string | undefined, virtualFolderNam
   }
 }
 
+interface AppProps {
+  /** What the list shows first (Settings → Background → Start Tab). */
+  initialPlace: Place
+}
+
 /**
  * The window: the sidebar on the left under the app's name, and the content layer on the right under the rest of the
  * title bar, which holds the window's buttons. The window has no frame of its own, so the title bar's
  * empty space moves the window and a double-click there maximizes it.
  */
-export function App() {
+export function App({ initialPlace }: AppProps) {
   // Where the full-height right-side details inspector mounts (`DetailsDock`).
   const [detailsDock, setDetailsDock] = useState<HTMLElement | null>(null)
   const mainRef = useRef<HTMLElement>(null)
@@ -130,14 +136,14 @@ export function App() {
   // Hidden entries leave the sidebar's counts; the list shows them with Show Hidden.
   const shownEntries = index.entries.filter((entry) => !entry.hidden)
   const [view, setView] = useState<ViewId>("entries")
-  const [chosenPlace, setPlace] = useState<Place>(ALL_ENTRIES)
+  const [chosenPlace, setPlace] = useState<Place>(initialPlace)
   const [query, setQuery] = useState("")
-  // A root that was removed or disabled, or a virtual folder that was deleted, takes the list back to every entry.
+  // A root that was removed or disabled, a project folder with nothing left, or a virtual folder that was deleted, takes the list back to every entry.
   const placeRoot = chosenPlace.kind === "folder" ? roots.find((root) => root.id === chosenPlace.root) : undefined
   const placeVirtualFolder =
     chosenPlace.kind === "virtualFolder" ? virtualFolders.find((folder) => folder.id === chosenPlace.id) : undefined
   const place =
-    chosenPlace.kind === "folder" && !placeRoot?.enabled
+    chosenPlace.kind === "folder" && (!placeRoot?.enabled || folderIsGone(chosenPlace, index.entries, index.scanning))
       ? ALL_ENTRIES
       : chosenPlace.kind === "virtualFolder" && virtualFoldersQuery.isSuccess && !placeVirtualFolder
         ? ALL_ENTRIES
@@ -314,6 +320,7 @@ export function App() {
 
   const selectPlace = (next: Place) => {
     setPlace(next)
+    saveLastPlace(next)
     setQuery("")
     setView("entries")
   }

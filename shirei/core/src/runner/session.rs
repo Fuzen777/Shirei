@@ -11,6 +11,7 @@ use portable_pty::{CommandBuilder, MasterPty, PtySize, native_pty_system};
 use super::environment::fresh_environment;
 use super::job::ProcessTree;
 use super::scrollback::Scrollback;
+use super::waiting::Watched;
 use super::{OutputSink, RunError, SpawnSpec, TerminalSize};
 use crate::sync::lock;
 
@@ -70,15 +71,18 @@ pub struct RunSession {
     master: Mutex<Option<Box<dyn MasterPty + Send>>>,
     tree: ProcessTree,
     stop_requested: AtomicBool,
+    watched: Watched,
 }
 
 impl RunSession {
     /// Starts `spec` in a new pseudo-console of `size`, in the user's current environment. Its output goes to
-    /// `output`; `on_end` is called once it has ended and all its output has been read.
+    /// `output`; `on_input_change` is called each time it starts or stops waiting for an answer, and `on_end` once it
+    /// has ended and all its output has been read, after the last `on_input_change`.
     pub fn start(
         spec: &SpawnSpec,
         size: TerminalSize,
         output: Arc<Mutex<RunOutput>>,
+        on_input_change: impl Fn(bool) + Send + 'static,
         on_end: impl FnOnce(Ended) + Send + 'static,
     ) -> Result<Arc<Self>, RunError> {
         let program = spec.program.display().to_string();
@@ -136,6 +140,7 @@ impl RunSession {
             master: Mutex::new(Some(pair.master)),
             tree,
             stop_requested: AtomicBool::new(false),
+            watched: Watched::new(size),
         });
 
         let answering = Arc::clone(&session);
@@ -154,20 +159,30 @@ impl RunSession {
                 }
                 if !bytes.is_empty() {
                     lock(&output).push(bytes);
+                    answering.watched.push(bytes);
                 }
             }
+        });
+
+        let followed = Arc::clone(&session);
+        let following = thread::spawn(move || {
+            followed
+                .watched
+                .follow(|| followed.tree.reads_console(), on_input_change);
         });
 
         let waited = Arc::clone(&session);
         thread::spawn(move || {
             let exit_code = child.wait().ok().map(|status| status.exit_code());
             let stopped = waited.stop_requested.load(Ordering::SeqCst);
+            waited.watched.end();
             if !stopped {
                 waited.tree.release();
             }
             thread::sleep(LAST_OUTPUT_DELAY);
             waited.close();
             let _ = reading.join();
+            let _ = following.join();
             on_end(Ended { exit_code, stopped });
         });
 
@@ -188,6 +203,7 @@ impl RunSession {
     }
 
     pub fn resize(&self, size: TerminalSize) {
+        self.watched.resize(size);
         if let Some(master) = lock(&self.master).as_ref() {
             // Best effort: a pseudo-console closing as this runs has nothing left to lay out.
             let _ = master.resize(pty_size(size));

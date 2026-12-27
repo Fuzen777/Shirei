@@ -99,6 +99,8 @@ pub struct NotificationSettings {
     pub notify_succeeded: bool,
     #[serde(default = "default_true")]
     pub notify_failed: bool,
+    #[serde(default = "default_true")]
+    pub notify_needs_input: bool,
 }
 
 impl Default for NotificationSettings {
@@ -111,6 +113,7 @@ impl Default for NotificationSettings {
             keep_history: true,
             notify_succeeded: true,
             notify_failed: true,
+            notify_needs_input: true,
         }
     }
 }

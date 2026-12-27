@@ -13,6 +13,7 @@ pub mod job;
 pub mod manager;
 pub mod scrollback;
 pub mod session;
+pub mod waiting;
 
 use std::ffi::OsString;
 use std::path::PathBuf;
@@ -93,6 +94,8 @@ pub struct RunInfo {
     pub elevated: bool,
     /// Snapshot of whether the entry is ongoing (closing its running tab skips confirmation).
     pub ongoing: bool,
+    /// Whether it waits for an answer typed in its terminal (runner/waiting.rs).
+    pub needs_input: bool,
 }
 
 /// A terminal's size in character cells.
@@ -124,9 +127,12 @@ pub enum RunError {
     Input(std::io::Error),
 }
 
-/// Told when a run starts or ends.
+/// Told when a run starts, ends, or starts or stops waiting for an answer.
 pub trait RunListener: Send + Sync {
     fn changed(&self, run: &RunInfo);
+
+    /// A run in progress started waiting for an answer, or no longer does (`RunInfo::needs_input`).
+    fn input_changed(&self, _run: &RunInfo) {}
 
     /// A run closed while still in progress has finished ending (its process tree stopped).
     fn closed(&self, _run: &RunInfo) {}

@@ -107,6 +107,7 @@ impl RunManager {
             exit_code: None,
             elevated: options.elevated,
             ongoing: options.ongoing,
+            needs_input: false,
         };
         runs.by_id.insert(
             id,
@@ -265,9 +266,14 @@ impl RunManager {
         output: &Arc<Mutex<RunOutput>>,
     ) -> Result<Arc<RunSession>, RunError> {
         let shared = Arc::downgrade(&self.shared);
-        RunSession::start(spec, size, Arc::clone(output), move |ended| {
-            Shared::ended(&shared, id, ended);
-        })
+        let asked = Weak::clone(&shared);
+        RunSession::start(
+            spec,
+            size,
+            Arc::clone(output),
+            move |needs_input| Shared::input_changed(&asked, id, needs_input),
+            move |ended| Shared::ended(&shared, id, ended),
+        )
     }
 
     /// Ends a run and everything it started. Its state turns to Stopped once it has ended.
@@ -391,6 +397,22 @@ impl RunManager {
 }
 
 impl Shared {
+    /// Records that a run started or stopped waiting for an answer, and tells the listener. Nothing for a closed run.
+    fn input_changed(shared: &Weak<Self>, id: RunId, needs_input: bool) {
+        let Some(shared) = shared.upgrade() else {
+            return;
+        };
+        let info = {
+            let mut runs = lock(&shared.runs);
+            let Some(run) = runs.by_id.get_mut(&id) else {
+                return;
+            };
+            run.info.needs_input = needs_input;
+            run.info.clone()
+        };
+        shared.listener.input_changed(&info);
+    }
+
     /// Records how a run ended and tells the listener. A run closed while still running notifies `closed` instead of
     /// `changed`, so the UI never puts its tab back.
     fn ended(shared: &Weak<Self>, id: RunId, ended: Ended) {
@@ -420,6 +442,7 @@ impl Shared {
             };
             run.info.exit_code = ended.exit_code;
             run.info.ended_at = Some(now_ms());
+            run.info.needs_input = false;
             (run.info.clone(), run.hook.clone(), was_closed)
         };
         if let Some(hook) = hook {
@@ -453,6 +476,8 @@ mod tests {
     struct Recorder {
         changes: Mutex<Vec<RunInfo>>,
         closed: Mutex<Vec<RunInfo>>,
+        /// Each `needs_input` a run turned to.
+        inputs: Mutex<Vec<bool>>,
         changed: Condvar,
     }
 
@@ -465,6 +490,10 @@ mod tests {
         fn closed(&self, run: &RunInfo) {
             lock(&self.closed).push(run.clone());
             self.changed.notify_all();
+        }
+
+        fn input_changed(&self, run: &RunInfo) {
+            lock(&self.inputs).push(run.needs_input);
         }
     }
 
@@ -578,6 +607,52 @@ mod tests {
                 "output: {:?}",
                 output.text()
             );
+        });
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn a_question_needs_input_until_it_is_answered() {
+        within_time_limit(|manager, recorder| {
+            let run = manager
+                .start(
+                    "ask".into(),
+                    command_line("set /p answer=Press Enter to go on "),
+                    None,
+                    String::new(),
+                )
+                .expect("starts");
+            let started_at = Instant::now();
+            while !manager.list()[0].needs_input {
+                assert!(
+                    started_at.elapsed() < Duration::from_secs(6),
+                    "the question wasn't noticed"
+                );
+                thread::sleep(Duration::from_millis(20));
+            }
+            manager.write(run.id, b"yes\r").expect("answers");
+            let ended = recorder.wait_for_end(run.id, Duration::from_secs(3));
+            assert!(!ended.needs_input);
+            assert_eq!(lock(&recorder.inputs).first(), Some(&true));
+        });
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn waiting_for_another_program_needs_no_input() {
+        within_time_limit(|manager, recorder| {
+            let run = manager
+                .start(
+                    "work".into(),
+                    command_line(
+                        r#"powershell -NoProfile -Command "Write-Host -NoNewline Working...; $lines = ping -n 4 127.0.0.1""#,
+                    ),
+                    None,
+                    String::new(),
+                )
+                .expect("starts");
+            recorder.wait_for_end(run.id, Duration::from_secs(9));
+            assert!(lock(&recorder.inputs).is_empty());
         });
     }
 

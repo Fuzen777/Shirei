@@ -216,6 +216,11 @@ export function EntriesView({
 
   const running = useMemo(() => new Set(runningRunByEntry.keys()), [runningRunByEntry])
 
+  const needingInput = useMemo(
+    () => new Set(runs.flatMap((run) => (run.needsInput && run.entry !== null ? [entryId(run.entry)] : []))),
+    [runs],
+  )
+
   const showsExistingRun = (entry: Entry) =>
     runningRunByEntry.has(entryId(entry.key)) && (entry.provider === "registry" || alreadyRunning === "focusExisting")
 
@@ -701,6 +706,7 @@ export function EntriesView({
               visual,
               selected: id === selectedId,
               showRun: showsExistingRun(entry),
+              needsInput: needingInput.has(id),
               confirming: armedId === id,
               now,
               onSelect: () => setSelectedId(id),

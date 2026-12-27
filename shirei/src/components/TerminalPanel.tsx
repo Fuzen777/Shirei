@@ -243,7 +243,7 @@ interface RunTabProps {
 
 /** A run's tab: how it is (an icon, never color alone), its title and how long it ran. */
 function RunTab({ run, now, selected, onSelect, onMiddleClick }: RunTabProps) {
-  const state = runStatus(run.state, run.exitCode)
+  const state = runStatus(run.state, run.exitCode, run.needsInput)
   const StateIcon = state.icon
   const duration = (run.endedAt ?? now) - run.startedAt
   const tooltip =

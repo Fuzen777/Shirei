@@ -10,6 +10,7 @@ import { strings } from "../strings"
 import { Button } from "./Button"
 import { EntryIcon } from "./EntryIcon"
 import { IconButton } from "./IconButton"
+import { NeedsInputBadge } from "./NeedsInputBadge"
 import { RegistryStatusBadge } from "./RegistryStatusBadge"
 import { classes } from "./styles"
 import { Tooltip } from "./Tooltip"
@@ -21,6 +22,8 @@ interface EntryCardProps {
   selected: boolean
   showPlace: boolean
   showRun: boolean
+  /** Whether a run of it waits for an answer typed in its terminal. */
+  needsInput: boolean
   confirming: boolean
   now: number
   onSelect: () => void
@@ -38,6 +41,7 @@ export function EntryCard({
   selected,
   showPlace,
   showRun,
+  needsInput,
   confirming,
   now,
   onSelect,
@@ -140,7 +144,7 @@ export function EntryCard({
         ) : (
           <span className="truncate text-fg-muted">{providerLabel(entry.provider)}</span>
         )}
-        <CardLastRun entry={entry} now={now} />
+        {needsInput ? <NeedsInputBadge /> : <CardLastRun entry={entry} now={now} />}
       </div>
     </li>
   )

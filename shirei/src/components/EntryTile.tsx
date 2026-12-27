@@ -19,6 +19,8 @@ interface EntryTileProps {
   id: string
   selected: boolean
   showRun: boolean
+  /** Whether a run of it waits for an answer typed in its terminal. */
+  needsInput: boolean
   confirming: boolean
   now: number
   onSelect: () => void
@@ -35,6 +37,7 @@ export function EntryTile({
   id,
   selected,
   showRun,
+  needsInput,
   confirming,
   now,
   onSelect,
@@ -44,7 +47,7 @@ export function EntryTile({
 }: EntryTileProps) {
   const fullTitle = entryTitle(entry)
   const run = entry.lastRun
-  const status = run ? runStatus(run.outcome, run.exitCode) : null
+  const status = run ? runStatus(run.outcome, run.exitCode, needsInput) : null
   const StatusIcon = status?.icon
 
   return (

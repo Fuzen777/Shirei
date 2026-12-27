@@ -5,4 +5,4 @@ import type { NotificationCorner } from "./NotificationCorner";
 /**
  * Settings → Notifications, kept in `settings.json`.
  */
-export type NotificationSettings = { desktopMode: DesktopNotificationMode, corner: NotificationCorner, showCountdown: boolean, sound: boolean, keepHistory: boolean, notifySucceeded: boolean, notifyFailed: boolean, };
+export type NotificationSettings = { desktopMode: DesktopNotificationMode, corner: NotificationCorner, showCountdown: boolean, sound: boolean, keepHistory: boolean, notifySucceeded: boolean, notifyFailed: boolean, notifyNeedsInput: boolean, };

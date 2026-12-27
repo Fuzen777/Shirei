@@ -20,7 +20,7 @@ import type { RunId } from "./bindings/RunId"
 import type { RunInfo } from "./bindings/RunInfo"
 import type { RunRequest } from "./bindings/RunRequest"
 import type { RunStart } from "./bindings/RunStart"
-import { disposeTerminal, reattachTerminal } from "./terminals"
+import { disposeTerminal, reattachTerminal, setNeedsInput } from "./terminals"
 
 /** The runs list with `run` in it, in place of its earlier state, or at the end when it's new. */
 export function withRun(runs: RunInfo[], run: RunInfo): RunInfo[] {
@@ -47,6 +47,10 @@ export function useRuns() {
   const queryClient = useQueryClient()
   const [runs, setRuns] = useState<RunInfo[]>([])
   const [activeRun, setActiveRun] = useState<RunId | null>(null)
+  // Each terminal lights the question its run waits on.
+  useEffect(() => {
+    for (const { id, needsInput } of runs) setNeedsInput(id, needsInput)
+  }, [runs])
   const closedIds = useRef(new Set<RunId>())
   const runsRef = useRef(runs)
   useEffect(() => {

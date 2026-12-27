@@ -10,6 +10,7 @@ import { strings } from "../strings"
 import { Button } from "./Button"
 import { EntryIcon } from "./EntryIcon"
 import { IconButton } from "./IconButton"
+import { NeedsInputBadge } from "./NeedsInputBadge"
 import { RegistryStatusBadge } from "./RegistryStatusBadge"
 import { classes } from "./styles"
 import { Tooltip } from "./Tooltip"
@@ -22,6 +23,8 @@ interface EntryRowProps {
   selected: boolean
   /** Whether clicking Run focuses an existing run tab instead of starting/asking. */
   showRun: boolean
+  /** Whether a run of it waits for an answer typed in its terminal. */
+  needsInput: boolean
   /** Whether Run was pressed once on an entry that asks first, and now asks to be pressed again. */
   confirming: boolean
   /** The current time, for "3 min ago". */
@@ -42,6 +45,7 @@ export function EntryRow({
   id,
   selected,
   showRun,
+  needsInput,
   confirming,
   now,
   onSelect,
@@ -73,7 +77,7 @@ export function EntryRow({
       />
       <EntryText entry={entry} />
       {entry.registryStatus !== null && <RegistryStatusBadge status={entry.registryStatus} />}
-      <LastRun entry={entry} now={now} />
+      {needsInput ? <NeedsInputBadge /> : <LastRun entry={entry} now={now} />}
       <IconButton
         label={entry.favorite ? strings.entry.removeFromFavorites : strings.entry.addToFavorites}
         icon={Star}

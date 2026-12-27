@@ -34,4 +34,8 @@ elevated: boolean,
 /**
  * Snapshot of whether the entry is ongoing (closing its running tab skips confirmation).
  */
-ongoing: boolean, };
+ongoing: boolean, 
+/**
+ * Whether it waits for an answer typed in its terminal (runner/waiting.rs).
+ */
+needsInput: boolean, };

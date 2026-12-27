@@ -342,3 +342,10 @@ optgroup {
 .xterm .xterm-viewport {
   background-color: transparent;
 }
+
+/* The question a run waits on (terminals.ts), tinted over the text, with a bar before it. */
+.xterm .lit-question {
+  background-color: color-mix(in srgb, var(--color-warning) 14%, transparent);
+  box-shadow: -2px 0 0 var(--color-warning);
+  pointer-events: none;
+}

@@ -49,6 +49,9 @@ export const strings = {
     clickToOpen: "Click to open.",
     ongoingHint: "Ongoing — closes without confirmation.",
     running: "Running",
+    /** A run waiting for an answer typed in its terminal. */
+    needsInput: "Needs Input",
+    needsInputHint: "This script is waiting for your answer in its terminal.",
     succeeded: "Succeeded",
     failed: (exitCode: number | null) => (exitCode === null ? "Failed" : `Failed with Exit Code ${exitCode}`),
     stopped: "Stopped",
@@ -615,6 +618,7 @@ export const strings = {
     eventsTitle: "Notify When",
     notifySucceeded: "Run Succeeded While Away",
     notifyFailed: "Run Failed While Away",
+    notifyNeedsInput: "Run Needs Input While Away",
     sendTest: "Send Test Notification",
     testSent: "Sent a test notification.",
     notSaved: "Couldn't save notification settings. Try again.",

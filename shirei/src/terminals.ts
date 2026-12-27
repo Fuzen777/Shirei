@@ -1,4 +1,4 @@
-import { Terminal } from "@xterm/xterm"
+import { type IDecoration, type IMarker, Terminal } from "@xterm/xterm"
 import { FitAddon } from "@xterm/addon-fit"
 import { SearchAddon } from "@xterm/addon-search"
 import { WebglAddon } from "@xterm/addon-webgl"
@@ -43,8 +43,16 @@ interface RunTerminal {
   columns: number
   rows: number
   resizeTimer: number | undefined
+  /** The question lit while the run waits for an answer. */
+  question: LitQuestion | undefined
   cleanupLinks: (() => void) | undefined
   mountLinks: () => void
+}
+
+/** The rows of a question's line, lit: where they were when they were lit, to light them again only once that changes. */
+interface LitQuestion {
+  rows: string
+  marks: { marker: IMarker; decoration: IDecoration | undefined }[]
 }
 
 interface LinkTooltipController {
@@ -125,6 +133,8 @@ function activateLink(terminal: Terminal, event: MouseEvent, rawUrl: string, hid
 /** Windows' build number, for xterm.js to read the pseudo-console's output right (from `app_info`). */
 let windowsBuild = 0
 const runTerminals = new Map<RunId, RunTerminal>()
+/** The runs waiting for an answer, whether or not their terminal is made yet. */
+const runsNeedingInput = new Set<RunId>()
 // Development only: the terminals, for scripts that drive the app to check it (AGENTS.md → Building and Testing).
 if (import.meta.env.DEV) Object.assign(window, { shireiTerminals: runTerminals })
 
@@ -158,6 +168,8 @@ function create(run: RunId): RunTerminal {
   element.className = "h-full w-full"
   const tooltip = createLinkTooltip()
   const terminal = new Terminal({
+    // xterm.js still calls decorations, which light the question a run waits on, a proposed API.
+    allowProposedApi: true,
     fontFamily: monospaceFont(),
     fontSize: FONT_SIZE,
     scrollback: SCROLLBACK_LINES,
@@ -205,6 +217,9 @@ function create(run: RunId): RunTerminal {
     },
   })
   terminal.onData((text) => void writeRun(run, text))
+  // The question moves as an answer is typed after it, and as the terminal changes size.
+  terminal.onWriteParsed(() => lightQuestion(run, entry))
+  terminal.onResize(() => lightQuestion(run, entry))
   terminal.attachCustomKeyEventHandler((event) => keepsKey(event, terminal))
   const entry: RunTerminal = {
     terminal,
@@ -217,6 +232,7 @@ function create(run: RunId): RunTerminal {
     columns: 0,
     rows: 0,
     resizeTimer: undefined,
+    question: undefined,
     cleanupLinks: undefined,
     mountLinks: () => {
       const container = terminal.element
@@ -244,6 +260,47 @@ function keepsKey(event: KeyboardEvent, terminal: Terminal): boolean {
   if (!ctrlAlone) return true
   if (event.keyCode === KEY_C) return !terminal.hasSelection()
   return event.keyCode !== KEY_V
+}
+
+/** Says whether the run waits for an answer: the line its terminal's cursor is on, the question, is then lit. */
+export function setNeedsInput(run: RunId, needsInput: boolean) {
+  if (runsNeedingInput.has(run) === needsInput) return
+  if (needsInput) runsNeedingInput.add(run)
+  else runsNeedingInput.delete(run)
+  const entry = runTerminals.get(run)
+  if (entry) lightQuestion(run, entry)
+}
+
+/** Lights the line the cursor is on, over all the rows it wraps to, while the run waits; puts it out otherwise. */
+function lightQuestion(run: RunId, entry: RunTerminal) {
+  const { terminal } = entry
+  const buffer = terminal.buffer.active
+  if (!runsNeedingInput.has(run) || !entry.opened || buffer.type === "alternate") {
+    putOut(entry)
+    return
+  }
+  const last = buffer.baseY + buffer.cursorY
+  let first = last
+  while (first > 0 && buffer.getLine(first)?.isWrapped) first--
+  const rows = `${first}-${last}-${terminal.cols}`
+  if (entry.question?.rows === rows && entry.question.marks.every(({ marker }) => !marker.isDisposed)) return
+  putOut(entry)
+  const marks = []
+  for (let line = first; line <= last; line++) {
+    const marker = terminal.registerMarker(line - last)
+    const decoration = terminal.registerDecoration({ marker, width: terminal.cols })
+    decoration?.onRender((element) => element.classList.add("lit-question"))
+    marks.push({ marker, decoration })
+  }
+  entry.question = { rows, marks }
+}
+
+function putOut(entry: RunTerminal) {
+  for (const { marker, decoration } of entry.question?.marks ?? []) {
+    decoration?.dispose()
+    marker.dispose()
+  }
+  entry.question = undefined
 }
 
 /** The renderer drawn on the GPU, dropped for xterm.js's own if the GPU context is ever lost. */
@@ -325,6 +382,7 @@ export function reattachTerminal(run: RunId) {
 
 /** Forgets the run's terminal, for a closed run. */
 export function disposeTerminal(run: RunId) {
+  runsNeedingInput.delete(run)
   const entry = runTerminals.get(run)
   if (!entry) return
   window.clearTimeout(entry.resizeTimer)

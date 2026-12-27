@@ -541,6 +541,7 @@ const DEFAULT_NOTIFICATIONS: NotificationSettings = {
   keepHistory: true,
   notifySucceeded: true,
   notifyFailed: true,
+  notifyNeedsInput: true,
 }
 
 /** Settings → Notifications. */

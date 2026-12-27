@@ -5,6 +5,7 @@ import {
   CircleStop,
   CircleX,
   Loader2,
+  MessageCircleQuestionMark,
   type LucideIcon,
 } from "lucide-react"
 import type { RunOutcome } from "./bindings/RunOutcome"
@@ -19,7 +20,8 @@ export interface RunStatus {
 }
 
 /** A run's state, in progress or as it ended, for its tab, its row and the details. */
-export function runStatus(state: RunState | RunOutcome, exitCode: number | null): RunStatus {
+export function runStatus(state: RunState | RunOutcome, exitCode: number | null, needsInput = false): RunStatus {
+  if (needsInput) return { icon: MessageCircleQuestionMark, label: strings.runs.needsInput, className: "text-warning" }
   switch (state) {
     case "running":
       return { icon: Loader2, label: strings.runs.running, className: "animate-spin text-fg-muted" }

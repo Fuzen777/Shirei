@@ -79,6 +79,7 @@ mod text {
         }
     }
 
+    pub const NEEDS_INPUT: &str = "Needs your input to continue.";
     pub const STARTED: &str = "Started";
     pub const ALREADY_RUNNING: &str = "Already Running";
     pub const STARTED_DETACHED: &str = "Started in the background";
@@ -324,6 +325,29 @@ pub fn run_ended(app: &AppHandle, run_id: Option<RunId>, title: &str, ending: Op
     }
     let target_id = run_id.map(run_target);
     dispatch_desktop_notification(app, settings.desktop_mode, tone, title, body, target_id);
+}
+
+/// A run started waiting for an answer: a notification says so, unless the window is in front or its toggle is off.
+/// The question itself stays in the terminal.
+pub fn run_needs_input(app: &AppHandle, run_id: RunId, title: &str) {
+    if window_in_front(app) {
+        return;
+    }
+    let settings = app
+        .try_state::<Library>()
+        .map(|library| library.settings.get().notifications)
+        .unwrap_or_default();
+    if !settings.notify_needs_input {
+        return;
+    }
+    dispatch_desktop_notification(
+        app,
+        settings.desktop_mode,
+        NotificationTone::Warning,
+        title,
+        text::NEEDS_INPUT.to_owned(),
+        Some(run_target(run_id)),
+    );
 }
 
 /// The search bar started a run without opening the window: a notification says so, or that it was running already.

@@ -17,7 +17,7 @@ use shirei_core::runner::{
 };
 use shirei_core::settings::RunsSettings;
 
-/// Sent with a run's `RunInfo` when it starts or ends.
+/// Sent with a run's `RunInfo` when it starts, ends, or starts or stops waiting for an answer.
 const RUN_CHANGED_EVENT: &str = "run-changed";
 
 /// Sent with a run's `RunInfo` once a run closed while in progress has stopped ending.
@@ -32,7 +32,7 @@ const FORWARD_SIZE: usize = 64 * 1024;
 /// The app's runs, and who hears of a run in an administrator's window of its own ending.
 pub struct Runs(pub RunManager, pub Arc<dyn WindowRunListener>);
 
-/// Tells the UI when a run starts or ends.
+/// Tells the UI when a run starts, ends, or starts or stops waiting for an answer.
 pub struct RunEvents(pub AppHandle);
 
 impl RunListener for RunEvents {
@@ -41,6 +41,13 @@ impl RunListener for RunEvents {
         let _ = self.0.emit(RUN_CHANGED_EVENT, run);
         tray::runs_changed(&self.0);
         background::run_ended(&self.0, Some(run.id), &run.title, RunEnding::of_run(run));
+    }
+
+    fn input_changed(&self, run: &RunInfo) {
+        let _ = self.0.emit(RUN_CHANGED_EVENT, run);
+        if run.needs_input {
+            background::run_needs_input(&self.0, run.id, &run.title);
+        }
     }
 
     fn closed(&self, run: &RunInfo) {

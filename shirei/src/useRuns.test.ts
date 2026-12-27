@@ -4,6 +4,7 @@ import type { RunInfo } from "./bindings/RunInfo"
 vi.mock("./terminals", () => ({
   disposeTerminal: vi.fn(),
   reattachTerminal: vi.fn(),
+  setNeedsInput: vi.fn(),
 }))
 
 import { nextActiveRunAfterClose, withRun } from "./useRuns"
@@ -20,6 +21,7 @@ function makeRun(id: number, state: RunInfo["state"] = "succeeded"): RunInfo {
     exitCode: state === "succeeded" ? 0 : null,
     elevated: false,
     ongoing: false,
+    needsInput: false,
   }
 }
 

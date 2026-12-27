@@ -6,6 +6,7 @@
 
 ### Features
 
+- **TCC-035** - **Needs Input** - When a script stops to ask you something, its tab, its place in the list and the question itself turn amber until you answer, and a notification tells you if Shirei's window is away. Turn the notification off in Settings → Notifications.
 - **TCC-033** - **Search Bar Anywhere** - Pick a Search Bar Shortcut in Settings → Background to open a small search bar over any app: Enter runs a script without opening Shirei and notifies you when it starts and ends, Shift+Enter also opens its terminal.
 - **TCC-032** - **Start Tab** - Choose what the list shows when Shirei starts: All, Favorites, Recent, a virtual folder, or the place you used last (Settings → Background).
 - **TCC-025** - **Right-Side Details Inspector** - Moved entry details into a full-height, resizable, collapsible right pane so clicking scripts no longer shifts the entry list or terminal upward.
@@ -36,4 +37,5 @@
 
 ### Chore
 
+- **TCC-036** - Use Fuzen-Kit's Startup Window Function *(internal)*
 - **TCC-027** - Update Fuzen-UI repo URLs to Fuzen-Kit *(internal)*

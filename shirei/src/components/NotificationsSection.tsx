@@ -95,6 +95,11 @@ export function NotificationsSection() {
             checked={options.notifyFailed}
             onChange={(notifyFailed) => void save({ notifyFailed })}
           />
+          <Checkbox
+            label={text.notifyNeedsInput}
+            checked={options.notifyNeedsInput}
+            onChange={(notifyNeedsInput) => void save({ notifyNeedsInput })}
+          />
         </div>
 
         <div className="flex items-center justify-end border-t border-line pt-3">

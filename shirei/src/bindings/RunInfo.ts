@@ -2,13 +2,14 @@
 import type { EntryKey } from "./EntryKey";
 import type { RunId } from "./RunId";
 import type { RunState } from "./RunState";
+import type { TerminalInfo } from "./TerminalInfo";
 
 /**
  * What the UI shows of a run.
  */
 export type RunInfo = { id: RunId, title: string, 
 /**
- * The entry it runs; none for a command line typed in development.
+ * The entry it runs; none for a regular terminal, or a command line typed in development.
  */
 entry: EntryKey | null, 
 /**
@@ -38,4 +39,8 @@ ongoing: boolean,
 /**
  * Whether it waits for an answer typed in its terminal (runner/waiting.rs).
  */
-needsInput: boolean, };
+needsInput: boolean, 
+/**
+ * What a regular terminal is doing; none for the run of a script. `title` follows it.
+ */
+terminal: TerminalInfo | null, };

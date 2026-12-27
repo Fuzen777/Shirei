@@ -65,6 +65,16 @@ export const strings = {
     inWindow: (name: string) =>
       `${name} runs in an administrator's window, so its output isn't kept here. Set sudo to Inline to keep it.`,
   },
+  /** Regular terminals: a PowerShell prompt in a tab, with no script. */
+  terminals: {
+    /** The sidebar's group. */
+    group: "Terminals",
+    new: "New Terminal",
+    openHere: "Open Terminal Here",
+    insert: "Insert into Terminal",
+    /** A terminal waiting at its prompt. */
+    idle: "Ready",
+  },
   /** When something happened, as the list and the details say it. */
   time: {
     justNow: "Just now",
@@ -184,6 +194,8 @@ export const strings = {
     shortcutHint: "Shows the window from any app, with the search ready; pressed again, it hides it.",
     searchShortcut: "Search Bar Shortcut",
     searchShortcutHint: "Opens a small search bar over any app, to find a script and run it without opening Shirei.",
+    terminalShortcut: "New Terminal Shortcut",
+    terminalShortcutHint: "Shows the window from any app and opens a new terminal.",
     /** The shortcut field while it waits for keys. */
     pressKeys: "Press the Keys",
     /** The shortcut field with no shortcut. */
@@ -213,7 +225,7 @@ export const strings = {
       needsModifier: "Hold Ctrl, Alt or Win with that key, or it would stop typing it everywhere.",
       altGr: "Ctrl+Alt is AltGr on your layout. Pick another chord.",
       taken: "Another app already uses that shortcut. The previous one still works.",
-      usedHere: "Shirei's other shortcut already uses those keys. Pick another chord.",
+      usedHere: "Another of Shirei's shortcuts already uses those keys. Pick another chord.",
       notSaved: "Couldn't save the shortcut.",
     },
   },

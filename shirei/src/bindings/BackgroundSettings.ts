@@ -16,6 +16,10 @@ shortcut: Shortcut | null,
  */
 searchShortcut: Shortcut | null, 
 /**
+ * The keys that open a new terminal from any app. None until the user picks some.
+ */
+terminalShortcut: Shortcut | null, 
+/**
  * Whether Windows starts the app, in the tray, at sign-in. Release builds only.
  */
 startWithWindows: boolean, 

@@ -1,9 +1,12 @@
 //! Entries, exposed to the UI: running one, what the details show of it, its command line, and opening it in an editor
-//! or its folder.
+//! or its folder. Regular terminals open here too, since many open where an entry is.
 
 use shirei_core::index::EntryKey;
-use shirei_core::launch::{EntryDetails, EntryError, Launcher, RunRequest, RunStart};
+use shirei_core::launch::{
+    EntryDetails, EntryError, Launcher, RunRequest, RunStart, TerminalPlace,
+};
 use shirei_core::registry::undo::RegistryConflict;
+use shirei_core::runner::{RunId, RunInfo};
 use tauri::State;
 
 use crate::library::Library;
@@ -78,6 +81,30 @@ pub async fn undo_registry(
     title: String,
 ) -> Result<RunStart, EntryError> {
     launcher(&library, &runs, &registry).undo_registry(&entry, title)
+}
+
+/// Opens a regular terminal, PowerShell 7 with the user's profile, at `place`.
+#[tauri::command]
+pub async fn open_terminal(
+    library: State<'_, Library>,
+    runs: State<'_, Runs>,
+    registry: State<'_, Registry>,
+    place: TerminalPlace,
+) -> Result<RunInfo, EntryError> {
+    launcher(&library, &runs, &registry).open_terminal(place)
+}
+
+/// Types the entry's command in the terminal `run`, without entering it, or in a new terminal when `run` is none or busy.
+#[tauri::command]
+pub async fn insert_into_terminal(
+    library: State<'_, Library>,
+    runs: State<'_, Runs>,
+    registry: State<'_, Registry>,
+    entry: EntryKey,
+    arguments: Option<String>,
+    run: Option<RunId>,
+) -> Result<RunInfo, EntryError> {
+    launcher(&library, &runs, &registry).insert_into_terminal(&entry, arguments, run)
 }
 
 fn not_opened(detail: String) -> EntryError {

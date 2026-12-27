@@ -15,12 +15,15 @@ import type { Entry } from "./bindings/Entry"
 import type { IconColor } from "./bindings/IconColor"
 import type { ResolvedVirtualFolder } from "./bindings/ResolvedVirtualFolder"
 import type { RunId } from "./bindings/RunId"
+import type { RunInfo } from "./bindings/RunInfo"
 import type { RunRequest } from "./bindings/RunRequest"
 import type { RunStart } from "./bindings/RunStart"
+import type { TerminalPlace } from "./bindings/TerminalPlace"
 import {
   getAppInfo,
   hideMainWindow,
   onFocusSearch,
+  onNewTerminal,
   onShowRun,
   openExternalUrl,
   queryKeys,
@@ -47,14 +50,17 @@ import {
 } from "./components/VirtualFolderDialog"
 import { DetailsDockContext, type DetailsDockSlot } from "./detailsDock"
 import { useDetailsLayout } from "./detailsLayout"
+import { describeEntryError } from "./errors"
 import { prefersReducedMotion } from "./motion"
 import { ROOM_KEPT_ABOVE, usePanelLayout } from "./panelLayout"
 import { ALL_ENTRIES, folderIsGone, type FolderNode, type Place } from "./places"
 import { folderIconFor, resolveEntryVisual } from "./icons"
+import { closesWithoutConfirmation, inProgress } from "./runStatus"
 import { entryTitle } from "./search"
 import { inTerminal, isTextEntry, neighborRun, typesIntoSearch, windowShortcut } from "./shortcuts"
 import { saveLastPlace } from "./startPlace"
 import { strings } from "./strings"
+import { focusTerminal } from "./terminals"
 import { useAppearance } from "./useAppearance"
 import { useAddFolder, useConfigErrors, useEntries, useRoots, useVirtualFolders } from "./useLibrary"
 import { useNotifications } from "./useNotifications"
@@ -168,6 +174,9 @@ export function App({ initialPlace }: AppProps) {
     titles: string[]
     resolve: (confirmed: boolean) => void
   } | null>(null)
+  /** The run whose tab is to close once that's confirmed. */
+  const [closingRunId, setClosingRunId] = useState<RunId | null>(null)
+  const closingRun = runs.runs.find(({ id }) => id === closingRunId)
   const runsRef = useRef(runs.runs)
   useEffect(() => {
     runsRef.current = runs.runs
@@ -178,7 +187,7 @@ export function App({ initialPlace }: AppProps) {
   }, [whatsNew.options?.autoOpen])
 
   const confirmBeforeRestart = useCallback((action: RestartAction): Promise<boolean> => {
-    const running = runsRef.current.filter((run) => run.state === "running")
+    const running = runsRef.current.filter((run) => inProgress(run))
     if (running.length === 0) return Promise.resolve(true)
     return new Promise<boolean>((resolve) => {
       setRestartPrompt({
@@ -318,6 +327,33 @@ export function App({ initialPlace }: AppProps) {
     showToast: toast.show,
   })
 
+  const openTerminalAt = async (terminalPlace: TerminalPlace) => {
+    await runs.startTerminal(terminalPlace)
+    if (panelLayout.collapsed) setPanelLayout({ ...panelLayout, collapsed: false })
+  }
+
+  /** Opens a terminal from outside the list, where a toast says why it couldn't. */
+  const openTerminalOrSay = (terminalPlace: TerminalPlace) => {
+    openTerminalAt(terminalPlace).catch((error: unknown) => {
+      const { message, detail } = describeEntryError(error)
+      toast.show({ tone: "error", title: message, message: detail })
+    })
+  }
+
+  /** New Terminal: in the shown terminal's folder, else the project the sidebar shows, else the home folder. */
+  const openNewTerminal = () => {
+    const shown = runs.runs.find(({ id }) => id === runs.activeRun)
+    if (shown?.terminal) openTerminalOrSay({ kind: "terminal", run: shown.id })
+    else if (place.kind === "folder") openTerminalOrSay({ kind: "folder", root: place.root, folders: place.folders })
+    else openTerminalOrSay({ kind: "home" })
+  }
+
+  /** Closes a run's tab, asking first when that would cut something short. */
+  const closeTab = (run: RunInfo) => {
+    if (closesWithoutConfirmation(run)) void runs.close(run.id)
+    else setClosingRunId(run.id)
+  }
+
   const selectPlace = (next: Place) => {
     setPlace(next)
     saveLastPlace(next)
@@ -398,6 +434,7 @@ export function App({ initialPlace }: AppProps) {
     activeRun: runs.activeRun,
     setActiveRun: runs.setActiveRun,
     recordMissed: toast.recordMissed,
+    openNewTerminal,
   })
   useEffect(() => {
     latest.current = {
@@ -408,6 +445,7 @@ export function App({ initialPlace }: AppProps) {
       activeRun: runs.activeRun,
       setActiveRun: runs.setActiveRun,
       recordMissed: toast.recordMissed,
+      openNewTerminal,
     }
   })
 
@@ -464,6 +502,8 @@ export function App({ initialPlace }: AppProps) {
     const listeningForSearch = onFocusSearch(focusSearch)
     // A run picked in the tray's menu: its tab, with the panel open.
     const listeningForRuns = onShowRun(showRun)
+    // A new terminal's shortcut, pressed in any app.
+    const listeningForTerminals = onNewTerminal(() => latest.current.openNewTerminal())
     // Desktop overlay clicks and DND/fullscreen-suppressed alerts.
     const stopOpened = watchOpenedNotifications((target) => {
       if (target?.id.startsWith("run:")) {
@@ -499,9 +539,15 @@ export function App({ initialPlace }: AppProps) {
       window.removeEventListener("keydown", onKeyDown)
       stopOpened()
       stopMissed()
-      for (const listening of [listeningForSearch, listeningForRuns]) void listening.then((unlisten) => unlisten())
+      for (const listening of [listeningForSearch, listeningForRuns, listeningForTerminals]) void listening.then((unlisten) => unlisten())
     }
   }, [showRun])
+
+  /** Shows a run's tab with the keyboard in it, even when it was the one shown. */
+  const goToRun = (run: RunId) => {
+    showRun(run)
+    focusTerminal(run)
+  }
 
   const closeWhatsNew = () => {
     const version = appInfo?.version
@@ -530,6 +576,10 @@ export function App({ initialPlace }: AppProps) {
           folderIcons={index.folderIcons}
           virtualFolders={virtualFolders}
           runningCount={runs.runs.filter((run) => run.state === "running" && run.entry !== null).length}
+          terminals={runs.runs.filter((run) => run.terminal !== null)}
+          onSelectTerminal={(terminal) => goToRun(terminal.id)}
+          onCloseTerminal={closeTab}
+          onOpenTerminal={(node) => openTerminalOrSay({ kind: "folder", root: node.root, folders: node.folders })}
           current={view === "entries" && !searching ? place : null}
           onSelect={selectPlace}
           onNewCommand={(root, folders) =>
@@ -599,6 +649,11 @@ export function App({ initialPlace }: AppProps) {
                       runs.setActiveRun(id)
                       if (panelLayout.collapsed) setPanelLayout({ ...panelLayout, collapsed: false })
                     }}
+                    onOpenTerminal={(entry) => openTerminalAt({ kind: "entry", entry: entry.key })}
+                    onInsertCommand={async (entry, typedArguments) => {
+                      const shown = runs.runs.find(({ id }) => id === runs.activeRun)
+                      goToRun(await runs.insertCommand(entry.key, typedArguments, shown?.terminal ? shown.id : null))
+                    }}
                     place={place}
                     title={listTitle}
                     query={query}
@@ -620,18 +675,17 @@ export function App({ initialPlace }: AppProps) {
                 )}
               </div>
               {import.meta.env.DEV && <CommandLineField onRun={runs.startCommandLine} />}
-              {panelShown && (
-                <TerminalPanel
-                  runs={runs.runs}
-                  activeRun={runs.activeRun}
-                  onSelect={runs.setActiveRun}
-                  onStop={runs.stop}
-                  onRerun={(run) => void runs.rerun(run)}
-                  onClose={(run) => void runs.close(run)}
-                  layout={panelLayout}
-                  onLayoutChange={setPanelLayout}
-                />
-              )}
+              <TerminalPanel
+                runs={runs.runs}
+                activeRun={runs.activeRun}
+                onSelect={runs.setActiveRun}
+                onStop={runs.stop}
+                onRerun={(run) => void runs.rerun(run)}
+                onClose={closeTab}
+                onNewTerminal={openNewTerminal}
+                layout={panelLayout}
+                onLayoutChange={setPanelLayout}
+              />
             </div>
           </DetailsDockContext>
           <div ref={setDetailsDock} className="flex min-h-0 shrink-0" />
@@ -799,6 +853,30 @@ export function App({ initialPlace }: AppProps) {
             onOpenHistory={() => setWhatsNewModal({ mode: "history", previousVersion: null })}
             onOpenExternal={(url) => void openExternalUrl(url)}
           />
+        )}
+        {closingRun && (
+          <Modal
+            title={strings.runs.closeRunning.title}
+            onClose={() => setClosingRunId(null)}
+            actions={
+              <>
+                <Button variant="ghost" onClick={() => setClosingRunId(null)}>
+                  {strings.runs.closeRunning.cancel}
+                </Button>
+                <Button
+                  variant="danger"
+                  onClick={() => {
+                    setClosingRunId(null)
+                    void runs.close(closingRun.id)
+                  }}
+                >
+                  {strings.runs.closeRunning.confirm}
+                </Button>
+              </>
+            }
+          >
+            <p className="text-sm text-fg-secondary">{strings.runs.closeRunning.body(closingRun.title)}</p>
+          </Modal>
         )}
         {restartPrompt && (
           <Modal

@@ -117,6 +117,11 @@ impl ProcessTree {
                 .any(|thread_id| held_in(thread_id) == Some(console_call))
     }
 
+    /// How many processes are in the job now.
+    pub fn process_count(&self) -> usize {
+        self.process_ids().len()
+    }
+
     /// The processes in the job, or as many as fit: far more than a script starts.
     fn process_ids(&self) -> Vec<u32> {
         use std::mem;
@@ -344,5 +349,9 @@ impl ProcessTree {
 
     pub fn reads_console(&self) -> bool {
         false
+    }
+
+    pub fn process_count(&self) -> usize {
+        1
     }
 }

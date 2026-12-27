@@ -24,9 +24,11 @@ import {
   RefreshCw,
   Search,
   SearchX,
+  SquareTerminal,
   Star,
   StarOff,
   Terminal,
+  TextCursorInput,
   Trash2,
   type LucideIcon,
 } from "lucide-react"
@@ -122,6 +124,10 @@ interface EntriesViewProps {
   onRun: (request: RunRequest) => Promise<void>
   /** Focuses an existing terminal tab directly without prompting or restarting. */
   onShowRun: (run: RunId) => void
+  /** Open Terminal Here: a terminal in the entry's folder. */
+  onOpenTerminal: (entry: Entry) => Promise<void>
+  /** Insert into Terminal: the entry's command, with these arguments (null: its last run's), typed but not entered. */
+  onInsertCommand: (entry: Entry, typedArguments: string | null) => Promise<void>
   place: Place
   /** The list's title: where it is, or Search Results. */
   title: string
@@ -158,6 +164,8 @@ export function EntriesView({
   runs,
   onRun,
   onShowRun,
+  onOpenTerminal,
+  onInsertCommand,
   place,
   title,
   query,
@@ -417,6 +425,19 @@ export function EntriesView({
   const openEditor = (entry: Entry) => attempt(entry, () => openInEditor(entry.key))
   const reveal = (entry: Entry) => attempt(entry, () => revealInFolder(entry.key))
 
+  const terminalItems = (entry: Entry): MenuItem[] => [
+    {
+      label: strings.terminals.openHere,
+      icon: SquareTerminal,
+      onSelect: () => void attempt(entry, () => onOpenTerminal(entry)),
+    },
+    {
+      label: strings.terminals.insert,
+      icon: TextCursorInput,
+      onSelect: () => void attempt(entry, () => onInsertCommand(entry, drafts.get(entryId(entry.key)) ?? null)),
+    },
+  ]
+
   const menuItems = (entry: Entry): MenuItem[] => [
     // A registry file runs once at a time: a second import would race the first's snapshot.
     ...(!canRun(entry)
@@ -481,6 +502,7 @@ export function EntriesView({
       ? [
           { label: strings.entry.editCommand, icon: Terminal, onSelect: () => editCommand(entry) },
           { label: strings.entry.revealInFolder, icon: FolderOpen, onSelect: () => void reveal(entry) },
+          ...terminalItems(entry),
           { label: strings.entry.copyCommand, icon: ClipboardCopy, onSelect: () => void copyCommand(entry) },
           {
             label: strings.entry.removeCommand,
@@ -493,6 +515,7 @@ export function EntriesView({
       : [
           { label: strings.entry.openInEditor, icon: FilePen, onSelect: () => void openEditor(entry) },
           { label: strings.entry.revealInFolder, icon: FolderOpen, onSelect: () => void reveal(entry) },
+          ...terminalItems(entry),
           { label: strings.entry.copyCommand, icon: ClipboardCopy, onSelect: () => void copyCommand(entry) },
           { label: strings.entry.copyPath, icon: Copy, onSelect: () => void copyPath(entry) },
         ]),

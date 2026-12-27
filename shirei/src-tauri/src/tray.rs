@@ -1,7 +1,7 @@
 //! The tray icon: where the app lives while its window is hidden. Its tooltip counts the runs in progress; its menu has
 //! Show, one item per run in progress (which shows its tab), and Quit, which asks first while runs are in progress.
 
-use shirei_core::runner::{RunId, RunInfo, RunState};
+use shirei_core::runner::{RunId, RunInfo};
 use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Emitter, Manager, Wry};
@@ -60,13 +60,14 @@ pub struct Tray {
     pub shown: bool,
 }
 
+/// The runs quitting would cut short: a regular terminal at its prompt isn't one.
 fn runs_in_progress(app: &AppHandle) -> Vec<RunInfo> {
     app.try_state::<Runs>()
         .map(|runs| {
             runs.0
                 .list()
                 .into_iter()
-                .filter(|run| run.state == RunState::Running)
+                .filter(RunInfo::in_progress)
                 .collect()
         })
         .unwrap_or_default()

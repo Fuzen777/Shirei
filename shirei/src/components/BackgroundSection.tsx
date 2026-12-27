@@ -8,7 +8,7 @@ import { Section } from "./Section"
 import { SegmentedControl } from "./SegmentedControl"
 import { ShortcutField } from "./ShortcutField"
 
-/** Settings → Background: the window's and the search bar's shortcuts, Start with Windows and the start tab, each saved the moment it changes. */
+/** Settings → Background: the window's, the search bar's and a new terminal's shortcuts, Start with Windows and the start tab, each saved the moment it changes. */
 export function BackgroundSection() {
   const background = useBackground()
   const options = background.options
@@ -35,6 +35,16 @@ export function BackgroundSection() {
             error={background.searchError}
           />
           <p className="text-xs text-fg-muted">{strings.background.searchShortcutHint}</p>
+        </div>
+        <div className="flex flex-col gap-1.5">
+          <span className="font-medium">{strings.background.terminalShortcut}</span>
+          <ShortcutField
+            label={strings.background.terminalShortcut}
+            shortcut={options.terminalShortcut}
+            onChange={background.setTerminalShortcut}
+            error={background.terminalError}
+          />
+          <p className="text-xs text-fg-muted">{strings.background.terminalShortcutHint}</p>
         </div>
         <div className="flex flex-col gap-1.5">
           <Checkbox

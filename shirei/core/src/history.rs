@@ -463,6 +463,10 @@ impl RunListener for HistoryRecorder {
         self.inner.input_changed(run);
     }
 
+    fn terminal_changed(&self, run: &RunInfo) {
+        self.inner.terminal_changed(run);
+    }
+
     fn closed(&self, run: &RunInfo) {
         if let Some(key) = &run.entry
             && let Err(error) = self.record(run, key)
@@ -502,6 +506,7 @@ mod tests {
             elevated: false,
             ongoing: false,
             needs_input: false,
+            terminal: None,
         }
     }
 

@@ -79,11 +79,20 @@ impl Watched {
     }
 
     /// Follows the run until `end`, calling `on_change` each time it starts or stops waiting. `reads_console` says
-    /// whether one of its programs is reading the console; it is asked only while a line is unfinished.
-    pub fn follow(&self, reads_console: impl Fn() -> bool, on_change: impl Fn(bool)) {
+    /// whether one of its programs is reading the console; it is asked only while a line is unfinished. `may_ask` is
+    /// asked at each check whether a question can be on the screen at all. In a regular terminal (`in_shell`), a shell
+    /// or another program's own prompt (`>>>`) isn't a question.
+    pub fn follow(
+        &self,
+        in_shell: bool,
+        may_ask: impl Fn() -> bool,
+        reads_console: impl Fn() -> bool,
+        on_change: impl Fn(bool),
+    ) {
         let mut size = lock(&self.pending).size;
         let mut screen = vt100::Parser::new(cells(size.rows), cells(size.columns), 0);
         let mut decision = Decision::default();
+        let mut prompt = None;
         loop {
             let pending = lock(&self.pending);
             let mut pending = self
@@ -107,7 +116,11 @@ impl Watched {
             }
             screen.process(&output);
             let was_waiting = decision.waiting;
-            decision.check(unfinished_line(screen.screen()), quiet, &reads_console);
+            let line = may_ask()
+                .then(|| unfinished_line(screen.screen()))
+                .flatten()
+                .filter(|line| !(in_shell && is_prompt(line, &mut prompt)));
+            decision.check(line, quiet, &reads_console);
             if decision.waiting != was_waiting {
                 on_change(decision.waiting);
             }
@@ -177,6 +190,18 @@ fn unfinished_line(screen: &vt100::Screen) -> Option<String> {
     (!text.is_empty()).then(|| text.to_owned())
 }
 
+/// Whether a line is a program's own prompt (`PS C:\>`, `>>>`, `user@host:~$`), with or without a command being typed
+/// after it. `known` keeps the last one seen.
+fn is_prompt(line: &str, known: &mut Option<String>) -> bool {
+    if line.ends_with(['>', '$', '#', '%', '❯', '➜', 'λ']) {
+        *known = Some(line.to_owned());
+        return true;
+    }
+    known
+        .as_ref()
+        .is_some_and(|prompt| line.starts_with(prompt.as_str()))
+}
+
 /// Whether a line reads as a question by itself: it ends in `?` or `:`, or offers yes and no.
 fn reads_as_question(line: &str) -> bool {
     if line.ends_with(['?', ':']) {
@@ -236,6 +261,17 @@ mod tests {
         for progress in ["Working...", "Building [====>  ]", "Copying (3/7)", "45%"] {
             assert!(!reads_as_question(progress), "{progress}");
         }
+    }
+
+    #[test]
+    fn a_prompt_with_a_command_typed_after_it_is_still_a_prompt() {
+        let mut known = None;
+        assert!(!is_prompt("Name:", &mut known));
+        assert!(is_prompt(">>>", &mut known));
+        assert!(is_prompt(">>> print(1)", &mut known));
+        assert!(!is_prompt("Name:", &mut known));
+        assert!(is_prompt("PS C:\\Apps>", &mut known));
+        assert!(!is_prompt(">>> print(1)", &mut known));
     }
 
     #[test]

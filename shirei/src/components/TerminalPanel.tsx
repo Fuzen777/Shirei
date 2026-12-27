@@ -6,6 +6,7 @@ import {
   ChevronUp,
   Maximize2,
   Minimize2,
+  Plus,
   RotateCw,
   Search,
   Square,
@@ -15,7 +16,7 @@ import type { RunId } from "../bindings/RunId"
 import type { RunInfo } from "../bindings/RunInfo"
 import { formatDuration } from "../duration"
 import { MINIMUM_HEIGHT, ROOM_KEPT_ABOVE, type PanelLayout } from "../panelLayout"
-import { runStatus } from "../runStatus"
+import { closesWithoutConfirmation, tabHint, tabStatus } from "../runStatus"
 import { inTerminal, SHORTCUT_KEYS, windowShortcut } from "../shortcuts"
 import { useNow } from "../useNow"
 import { strings } from "../strings"
@@ -23,7 +24,6 @@ import { endTerminalFind, findInTerminal, fitTerminal, focusTerminal, showTermin
 import { Button } from "./Button"
 import { TextInput } from "./Field"
 import { IconButton } from "./IconButton"
-import { Modal } from "./Modal"
 import { Tooltip } from "./Tooltip"
 import { classes } from "./styles"
 
@@ -33,19 +33,18 @@ interface TerminalPanelProps {
   onSelect: (run: RunId) => void
   onStop: (run: RunId) => void
   onRerun: (run: RunId) => void
-  onClose: (run: RunId) => void
+  /** Asks first when closing would cut something short. */
+  onClose: (run: RunInfo) => void
+  onNewTerminal: () => void
   layout: PanelLayout
   onLayoutChange: (layout: PanelLayout) => void
-}
-
-function closesWithoutConfirmation(run: RunInfo): boolean {
-  return run.state !== "running" || run.ongoing
 }
 
 /**
  * The runs' terminals along the bottom of the content layer: a tab per run, the shown run's actions, and the
  * terminal itself. Dragging its top edge resizes it; it collapses to its tabs or fills the content layer. In a
- * terminal, Ctrl+Shift+F finds in its output and Ctrl+Shift+W closes a finished or ongoing run.
+ * terminal, Ctrl+Shift+F finds in its output and Ctrl+Shift+W closes a regular terminal, or a finished or ongoing run.
+ * With no tab, its bar stays with New Terminal alone.
  */
 export function TerminalPanel({
   runs,
@@ -54,6 +53,7 @@ export function TerminalPanel({
   onStop,
   onRerun,
   onClose,
+  onNewTerminal,
   layout,
   onLayoutChange,
 }: TerminalPanelProps) {
@@ -61,13 +61,11 @@ export function TerminalPanel({
   const panel = useRef<HTMLElement>(null)
   const now = useNow(
     1000,
-    runs.some(({ state }) => state === "running"),
+    runs.some(({ state, terminal }) => state === "running" && terminal === null),
   )
   const shown = runs.find(({ id }) => id === activeRun)
   const open = !layout.collapsed
   const [finding, setFinding] = useState(false)
-  const [closingRunId, setClosingRunId] = useState<RunId | null>(null)
-  const closingRun = closingRunId === null ? null : (runs.find(({ id }) => id === closingRunId) ?? null)
   const showFind = finding && open && shown !== undefined
 
   useEffect(() => {
@@ -111,7 +109,7 @@ export function TerminalPanel({
     if (!inTerminal(event.target)) return
     const shortcut = windowShortcut(event.nativeEvent, true)
     if (shortcut === "findInTerminal") setFinding(true)
-    else if (shortcut === "closeRun" && shown && closesWithoutConfirmation(shown)) onClose(shown.id)
+    else if (shortcut === "closeRun" && shown && canClose(shown)) onClose(shown)
     else return
     event.preventDefault()
     event.stopPropagation()
@@ -123,6 +121,17 @@ export function TerminalPanel({
       endTerminalFind(shown.id)
       focusTerminal(shown.id)
     }
+  }
+
+  if (runs.length === 0) {
+    return (
+      <section aria-label={strings.runs.panel} className="flex h-10 shrink-0 items-center border-t border-line px-2">
+        <Button variant="ghost" size="sm" onClick={onNewTerminal}>
+          <Plus size={14} />
+          {strings.terminals.new}
+        </Button>
+      </section>
+    )
   }
 
   return (
@@ -147,7 +156,7 @@ export function TerminalPanel({
         />
       )}
       <div className="flex h-10 shrink-0 items-center gap-1 px-2">
-        <div role="tablist" className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto">
+        <div role="tablist" className="flex min-w-0 items-center gap-1 overflow-x-auto">
           {runs.map((run) => (
             <RunTab
               key={run.id}
@@ -155,13 +164,13 @@ export function TerminalPanel({
               now={now}
               selected={run.id === activeRun}
               onSelect={onSelect}
-              onMiddleClick={(target) => {
-                if (closesWithoutConfirmation(target)) onClose(target.id)
-                else setClosingRunId(target.id)
-              }}
+              onMiddleClick={onClose}
             />
           ))}
         </div>
+        {/* Beside the tabs rather than among them, so it's still there when they scroll. */}
+        <IconButton label={strings.terminals.new} icon={Plus} onClick={onNewTerminal} />
+        <div className="flex-1" />
         {showFind ? (
           <TerminalFind run={shown.id} onEnd={endFind} />
         ) : (
@@ -175,7 +184,7 @@ export function TerminalPanel({
             />
           )
         )}
-        {shown?.state === "running" && (
+        {shown?.state === "running" && !shown.terminal && (
           <IconButton
             label={strings.runs.stop}
             icon={Square}
@@ -184,11 +193,11 @@ export function TerminalPanel({
             onClick={() => onStop(shown.id)}
           />
         )}
-        {shown && shown.state !== "running" && (
+        {shown && shown.state !== "running" && !shown.terminal && (
           <IconButton label={strings.runs.rerun} icon={RotateCw} onClick={() => onRerun(shown.id)} />
         )}
-        {shown && closesWithoutConfirmation(shown) && (
-          <IconButton label={strings.runs.close} keys={SHORTCUT_KEYS.closeRun} icon={X} onClick={() => onClose(shown.id)} />
+        {shown && canClose(shown) && (
+          <IconButton label={strings.runs.close} keys={SHORTCUT_KEYS.closeRun} icon={X} onClick={() => onClose(shown)} />
         )}
         <IconButton
           label={layout.collapsed ? strings.runs.expand : strings.runs.collapse}
@@ -204,33 +213,13 @@ export function TerminalPanel({
         />
       </div>
       <div ref={host} hidden={!open} className="min-h-0 flex-1 pb-2 pl-3" />
-      {closingRun && (
-        <Modal
-          title={strings.runs.closeRunning.title}
-          onClose={() => setClosingRunId(null)}
-          actions={
-            <>
-              <Button variant="ghost" onClick={() => setClosingRunId(null)}>
-                {strings.runs.closeRunning.cancel}
-              </Button>
-              <Button
-                variant="danger"
-                onClick={() => {
-                  const id = closingRun.id
-                  setClosingRunId(null)
-                  onClose(id)
-                }}
-              >
-                {strings.runs.closeRunning.confirm}
-              </Button>
-            </>
-          }
-        >
-          <p className="text-sm text-fg-secondary">{strings.runs.closeRunning.body(closingRun.title)}</p>
-        </Modal>
-      )}
     </section>
   )
+}
+
+/** Whether a tab has Close. A script in progress has Stop instead; a terminal, closed while busy, asks first. */
+function canClose(run: RunInfo): boolean {
+  return run.terminal !== null || closesWithoutConfirmation(run)
 }
 
 interface RunTabProps {
@@ -243,16 +232,19 @@ interface RunTabProps {
 
 /** A run's tab: how it is (an icon, never color alone), its title and how long it ran. */
 function RunTab({ run, now, selected, onSelect, onMiddleClick }: RunTabProps) {
-  const state = runStatus(run.state, run.exitCode, run.needsInput)
+  const state = tabStatus(run)
   const StateIcon = state.icon
+  const showsCommand = run.entry === null && (run.terminal === null || run.terminal.command !== null)
+  const tab = useRef<HTMLButtonElement>(null)
+  // A tab shown from elsewhere (a new terminal, the sidebar) may be scrolled out of the bar.
+  useEffect(() => {
+    if (selected) tab.current?.scrollIntoView({ block: "nearest", inline: "nearest" })
+  }, [selected])
   const duration = (run.endedAt ?? now) - run.startedAt
-  const tooltip =
-    run.state === "running" && run.ongoing
-      ? `${run.title}\n${state.label}\n${strings.runs.ongoingHint}`
-      : `${run.title}\n${state.label}`
   return (
-    <Tooltip label={tooltip}>
+    <Tooltip label={tabHint(run)}>
       <button
+        ref={tab}
         type="button"
         role="tab"
         aria-selected={selected}
@@ -272,9 +264,11 @@ function RunTab({ run, now, selected, onSelect, onMiddleClick }: RunTabProps) {
         )}
       >
         <StateIcon size={14} aria-label={state.label} className={classes("shrink-0", state.className)} />
-        {/* A command line typed in development is code; an entry's tab has its name line. */}
-        <span className={classes("truncate text-xs", run.entry === null && "font-mono")}>{run.title}</span>
-        <span className="shrink-0 text-xs text-fg-muted tabular-nums">{formatDuration(duration)}</span>
+        {/* A command is code; a folder, or an entry's name line, isn't. */}
+        <span className={classes("truncate text-xs", showsCommand && "font-mono")}>{run.title}</span>
+        {!run.terminal && (
+          <span className="shrink-0 text-xs text-fg-muted tabular-nums">{formatDuration(duration)}</span>
+        )}
       </button>
     </Tooltip>
   )

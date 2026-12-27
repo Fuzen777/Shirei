@@ -27,7 +27,7 @@ use shirei_core::icons::IconCache;
 use shirei_core::index::Index;
 use shirei_core::registry::apply::RegistryFiles;
 use shirei_core::registry::view::LiveRegistry;
-use shirei_core::runner::{RunManager, RunState};
+use shirei_core::runner::{RunInfo, RunManager};
 use shirei_core::settings::{SettingsStore, UpdateMode, WhatsNewSettings};
 use shirei_core::windows_build::windows_build;
 use tauri::utils::config::AppDirectoriesOverride;
@@ -401,9 +401,9 @@ pub fn run() {
             match shirei_core::background::second_instance_action(&args) {
                 shirei_core::background::SecondInstanceAction::QuitForPublish { target_pid } => {
                     if target_pid == Some(std::process::id())
-                        && app.try_state::<runs::Runs>().is_some_and(|runs| {
-                            runs.0.list().iter().all(|run| run.ended_at.is_some())
-                        })
+                        && app
+                            .try_state::<runs::Runs>()
+                            .is_some_and(|runs| !runs.0.list().iter().any(RunInfo::in_progress))
                     {
                         app.exit(0);
                     }
@@ -456,12 +456,8 @@ pub fn run() {
             let Some(app) = guard.as_ref() else {
                 return false;
             };
-            app.try_state::<runs::Runs>().is_some_and(|runs| {
-                runs.0
-                    .list()
-                    .iter()
-                    .any(|run| run.state == RunState::Running)
-            })
+            app.try_state::<runs::Runs>()
+                .is_some_and(|runs| runs.0.list().iter().any(RunInfo::in_progress))
         })
         .on_before_exit(move || {
             if let Ok(guard) = exit_slot.lock()
@@ -643,6 +639,8 @@ pub fn run() {
             entries::reveal_in_folder,
             entries::registry_undo_conflicts,
             entries::undo_registry,
+            entries::open_terminal,
+            entries::insert_into_terminal,
             config::set_entry_setting,
             config::save_preset,
             config::remove_preset,

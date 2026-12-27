@@ -56,6 +56,7 @@ interface SidebarItemProps {
   hint?: string
   onSelect: () => void
   onContextMenu?: (event: MouseEvent) => void
+  onMiddleClick?: () => void
 }
 
 /** One of the sidebar's items: a long label cut short, then how many it holds. A plain button rather than a `<Button>`,
@@ -70,6 +71,7 @@ export function SidebarItem({
   hint,
   onSelect,
   onContextMenu,
+  onMiddleClick,
 }: SidebarItemProps) {
   return (
     <li className="relative">
@@ -90,6 +92,15 @@ export function SidebarItem({
         aria-current={current ? "location" : undefined}
         onClick={onSelect}
         onContextMenu={onContextMenu}
+        // Windows' middle-click autoscroll would take the press.
+        onMouseDown={(event) => {
+          if (onMiddleClick && event.button === 1) event.preventDefault()
+        }}
+        onAuxClick={(event) => {
+          if (event.button !== 1) return
+          event.preventDefault()
+          onMiddleClick?.()
+        }}
         // 12 px at the first level, then 16 px a level, so a nested label starts under its parent's.
         style={{ paddingLeft: 12 + depth * 16 }}
         className={classes(

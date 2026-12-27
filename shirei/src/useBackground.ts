@@ -19,9 +19,13 @@ export function useBackground() {
   /** Why the search bar's last keys were refused, which its own field shows. */
   const [searchError, setSearchError] = useState<ErrorDescription | null>(null)
 
+  /** The same, for a new terminal's keys. */
+  const [terminalError, setTerminalError] = useState<ErrorDescription | null>(null)
+
   const saved = (settings: BackgroundSettings) => {
     setError(null)
     setSearchError(null)
+    setTerminalError(null)
     queryClient.setQueryData(queryKeys.background, settings)
   }
 
@@ -32,12 +36,14 @@ export function useBackground() {
     } catch (failure) {
       const refused = describeShortcutError(failure)
       if (target === "window") setError(refused)
-      else setSearchError(refused)
+      else if (target === "searchBar") setSearchError(refused)
+      else setTerminalError(refused)
       return false
     }
   }
   const setShortcut = (shortcut: Shortcut | null) => swapShortcut("window", shortcut)
   const setSearchShortcut = (shortcut: Shortcut | null) => swapShortcut("searchBar", shortcut)
+  const setTerminalShortcut = (shortcut: Shortcut | null) => swapShortcut("terminal", shortcut)
 
   const save = async (changes: Partial<Pick<BackgroundSettings, "startWithWindows" | "setupDone" | "startTab">>) => {
     if (!options) return
@@ -48,5 +54,15 @@ export function useBackground() {
     }
   }
 
-  return { options, error, searchError, clearError: () => setError(null), setShortcut, setSearchShortcut, save }
+  return {
+    options,
+    error,
+    searchError,
+    terminalError,
+    clearError: () => setError(null),
+    setShortcut,
+    setSearchShortcut,
+    setTerminalShortcut,
+    save,
+  }
 }

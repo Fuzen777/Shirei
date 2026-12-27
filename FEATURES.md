@@ -10,13 +10,14 @@ type: Features
 
 - **A Windows 11 window**: optional Mica or Acrylic backdrop (default Solid), its own title bar with Minimize, Maximize (Snap Layouts on hover) and Close, and its size, position and maximized state kept from one start to the next.
 - **Theme button**: in the title bar, before Minimize, a sun, moon or half of each for Light, Dark or Auto. A click switches between light and dark from the theme shown; a right-click goes back to Auto. It changes Settings → Appearance's theme.
-- **Lives in the tray**: Close, or Escape with nothing left to clear, hides the window and the app keeps running; the tray icon (a click, or Show in its menu) brings it back. Its tooltip counts the runs in progress, its menu lists them (picking one shows its tab), and Quit asks first while runs are in progress, naming them.
+- **Lives in the tray**: Close, or Escape with nothing left to clear, hides the window and the app keeps running; the tray icon (a click, or Show in its menu) brings it back. Its tooltip counts the runs in progress, its menu lists them (picking one shows its tab), and Quit asks first while runs are in progress, naming them. A terminal waiting at its prompt isn't one.
 - **Global shortcut**: picked in Settings → Background by pressing it. It brings the window up from any app with the search focused and selected; pressed again, it hides it. Ctrl+Alt chords (AltGr) and chords another app holds are refused.
 - **Search bar**: a second shortcut, None until you pick one in Settings → Background, opens a small search bar over any app, on the screen the pointer is on. It lists your recent scripts, then what matches as you type.
   - Enter or a click runs a script without opening Shirei: a notification says it started, and another how it ended. The next time you open Shirei, that script's terminal is the one shown, unless you picked another since. Shift+Enter (or Shift and a click) runs it and opens Shirei on its terminal. A click on either notification opens Shirei on that run (with Windows Native notifications, only Shirei).
   - A script that asks for confirmation wants a second Enter. One already in progress isn't started twice while Settings → Runs says Ask or Focus Existing: the notification says Already Running.
   - A Detached script, or one in an administrator's window, says it started; a Detached one can't say how it ended.
   - Escape, a click elsewhere or the shortcut again closes it. A script that can't start says why in the bar.
+- **New terminal shortcut**: a third shortcut, None until you pick one in Settings → Background, brings the window up from any app and opens a new terminal.
 - **Start with Windows**: the installed app starts at sign-in, in the tray.
 - **Start Tab**: Settings → Background picks what the list shows when Shirei starts: All (the default), Favorites, Recent, a virtual folder, or Last Used (the place picked last in the sidebar, project folders included). A place that is gone, or Running, opens All. Bringing the window back from the tray keeps the current place.
 - **Notifications**: a run that ends while the window is away notifies you through the shared desktop stacking overlay (or Windows Native / Off, configured in Settings → Notifications along with screen corner, countdown bar, sound cue, and run outcome toggles); a run you stopped stays quiet. A script that starts waiting for your answer while the window is away notifies you too (Settings → Notifications → Run Needs Input While Away). In-app toasts share one bottom-right stack with hover pause and optional history, and a title-bar bell opens the Notifications history drawer (including alerts suppressed during fullscreen or Do Not Disturb).
@@ -40,7 +41,7 @@ All shortcuts work by key position, whatever the keyboard layout types there.
 | Arrows, Home, End, Enter | Move the selection, run it | The search or the list |
 | Ctrl+Tab, Ctrl+Shift+Tab | The next or previous run tab, opening the panel | Anywhere |
 | Ctrl+Shift+F | Find in Output: Enter for the next match, Shift+Enter for the one before, Escape to close | A terminal |
-| Ctrl+Shift+W | Closes a finished or ongoing running tab | A terminal |
+| Ctrl+Shift+W | Closes a finished or ongoing running tab, or a regular terminal | A terminal |
 | Ctrl+Shift+J | Collapses or expands the terminal panel | Anywhere |
 | Escape | Closes a menu or dialog, clears the search, then the selection, then hides the window | Anywhere but a terminal |
 
@@ -56,6 +57,18 @@ In a terminal, only Ctrl+Tab and Ctrl+Shift chords belong to the app: every othe
 - **Find in Output**: the search button over a terminal (or Ctrl+Shift+F in it) finds text in its output, selecting each match in turn.
 - **Nothing lost, nothing left behind**: a run keeps going and keeps its output while the window is hidden; quitting the app ends every run.
 - **Command field** (development builds only): a command line typed above the panel runs with `cmd` in the home folder.
+
+## Terminals
+
+- **Regular terminals**: New Terminal, in the bar along the bottom of the window, opens PowerShell 7 with your profile in a tab beside the scripts' runs. The bar is always there, Settings included; with tabs open, New Terminal is the + after them. Open as many as you like.
+- **Where it opens**: in the folder of the terminal shown, else in the project picked in the sidebar, else in your home folder. Open Terminal Here, in the right-click menu of a folder in the sidebar or a script in the list, opens one there.
+- **Tab title**: the folder the terminal is in, or the command it runs. The tooltip has the whole folder.
+- **In the sidebar**: a Terminals group, under Library, lists them while there are any. A click goes to one, a middle-click closes it.
+- **Insert into Terminal**, in a script's right-click menu, types the script's command (with the arguments typed in the details) in the terminal shown, without running it, so you can change it first. In another folder, it goes to the script's folder first. When that terminal is busy, or none is shown, a new one opens in the script's folder.
+- **Needs Input** works there too: a command that asks something turns the tab and the question amber. A prompt waiting for your next command doesn't.
+- **Closing**: a terminal at its prompt closes at once; one running something asks first. `exit` closes the tab too. Closing a tab ends everything started from it, while programs started before an `exit` keep running.
+- **Quitting, updating and installing** close idle terminals without asking; only a busy one counts as a run in progress.
+- Terminals are left out of Running, Recent, Most Used and the run history. They aren't reopened after a restart.
 
 ## Entries
 

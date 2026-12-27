@@ -1,4 +1,4 @@
-//! The app in the background: the global shortcuts that show and hide the window and the search bar, starting with Windows (in the
+//! The app in the background: the global shortcuts that show and hide the window and the search bar and open a terminal, starting with Windows (in the
 //! tray), and the notification when a run ends while the window is away. Settings → Background sets them.
 
 use shirei_core::background::{
@@ -24,6 +24,8 @@ use crate::search_bar;
 
 /// Sent when the shortcut shows the window: the UI focuses its search field and selects its text.
 const FOCUS_SEARCH_EVENT: &str = "focus-search";
+/// Sent when a new terminal's shortcut shows the window: the UI opens one, where New Terminal would.
+const NEW_TERMINAL_EVENT: &str = "new-terminal";
 
 pub const APP_ID: &str = "shirei";
 pub const APP_NAME: &str = "Shirei";
@@ -92,8 +94,8 @@ pub struct StartedInTray(pub bool);
 /// Sets up what runs in the background once the settings are read: the shortcuts picked, and Start with
 /// Windows' entry, written again so it follows the app if it moved.
 pub fn start(app: &AppHandle, settings: &BackgroundSettings) {
-    for shortcut in [settings.shortcut, settings.search_shortcut] {
-        if let Some(keys) = shortcut.and_then(keys) {
+    for target in ShortcutTarget::ALL {
+        if let Some(keys) = settings.shortcut_of(target).and_then(keys) {
             // Another app may have taken the keys since they were picked; Settings says so when they're picked again.
             let _ = app.global_shortcut().register(keys);
         }
@@ -221,7 +223,7 @@ pub fn save_background_options(
         .map_err(|error| error.to_string())
 }
 
-/// Swaps the window's or the search bar's shortcut for another, or for none. When Windows won't give the new keys (another app has them), the old
+/// Swaps one of the global shortcuts for another, or for none. When Windows won't give the new keys (another app has them), the old
 /// shortcut stays.
 #[tauri::command]
 pub fn change_shortcut(
@@ -265,18 +267,25 @@ pub fn change_shortcut(
     Ok(saved)
 }
 
-/// The global shortcut plugin's handler. The search bar's opens and closes it. The window's hides it when it's in
+/// The global shortcut plugin's handler. The search bar's opens and closes it. A new terminal's brings the window
+/// forward and opens one. The window's hides it when it's in
 /// front; otherwise it comes forward with its search focused.
 pub fn on_shortcut(app: &AppHandle, pressed: &Keys, event: ShortcutEvent) {
     if event.state != ShortcutState::Pressed {
         return;
     }
-    let search_keys = app
+    let background = app
         .try_state::<Library>()
-        .and_then(|library| library.settings.get().background.search_shortcut)
-        .and_then(keys);
-    if search_keys.as_ref() == Some(pressed) {
+        .map(|library| library.settings.get().background)
+        .unwrap_or_default();
+    let is = |target| background.shortcut_of(target).and_then(keys).as_ref() == Some(pressed);
+    if is(ShortcutTarget::SearchBar) {
         search_bar::toggle(app);
+        return;
+    }
+    if is(ShortcutTarget::Terminal) {
+        focus_main_window(app);
+        let _ = app.emit(NEW_TERMINAL_EVENT, ());
         return;
     }
     if window_in_front(app) {

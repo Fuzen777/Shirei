@@ -17,10 +17,11 @@ use shirei_core::runner::{
 };
 use shirei_core::settings::RunsSettings;
 
-/// Sent with a run's `RunInfo` when it starts, ends, or starts or stops waiting for an answer.
+/// Sent with a run's `RunInfo` when it starts, ends, starts or stops waiting for an answer, or, for a regular terminal,
+/// goes to another folder or starts or ends a command.
 const RUN_CHANGED_EVENT: &str = "run-changed";
 
-/// Sent with a run's `RunInfo` once a run closed while in progress has stopped ending.
+/// Sent with a run's `RunInfo` once a run closed while in progress has stopped ending, or a terminal's shell exited.
 const RUN_CLOSED_EVENT: &str = "run-closed";
 
 /// The longest a terminal waits for output already read: at most one message a frame.
@@ -40,7 +41,9 @@ impl RunListener for RunEvents {
         // Best effort: a UI that isn't listening reads the runs again with `list_runs` when it starts.
         let _ = self.0.emit(RUN_CHANGED_EVENT, run);
         tray::runs_changed(&self.0);
-        background::run_ended(&self.0, Some(run.id), &run.title, RunEnding::of_run(run));
+        if run.terminal.is_none() {
+            background::run_ended(&self.0, Some(run.id), &run.title, RunEnding::of_run(run));
+        }
     }
 
     fn input_changed(&self, run: &RunInfo) {
@@ -48,6 +51,11 @@ impl RunListener for RunEvents {
         if run.needs_input {
             background::run_needs_input(&self.0, run.id, &run.title);
         }
+    }
+
+    fn terminal_changed(&self, run: &RunInfo) {
+        let _ = self.0.emit(RUN_CHANGED_EVENT, run);
+        tray::runs_changed(&self.0);
     }
 
     fn closed(&self, run: &RunInfo) {

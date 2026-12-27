@@ -36,6 +36,7 @@ import type { RunStart } from "./bindings/RunStart"
 import type { RunsSettings } from "./bindings/RunsSettings"
 import type { Shortcut } from "./bindings/Shortcut"
 import type { ShortcutTarget } from "./bindings/ShortcutTarget"
+import type { TerminalPlace } from "./bindings/TerminalPlace"
 import type { SourceSetting } from "./bindings/SourceSetting"
 import type { UpdateMode } from "./bindings/UpdateMode"
 import type { VirtualFolderDraft } from "./bindings/VirtualFolderDraft"
@@ -137,7 +138,7 @@ export async function hideMainWindow(): Promise<void> {
   await getCurrentWindow().hide()
 }
 
-/** Sent by the app with a run's `RunInfo` when it starts or ends. */
+/** Sent by the app with a run's `RunInfo` when it starts, ends or changes. */
 const RUN_CHANGED_EVENT = "run-changed"
 
 /** Sent by the app with a run's `RunInfo` once a run closed while in progress has stopped ending. */
@@ -159,6 +160,19 @@ export function onRunChanged(handler: (run: RunInfo) => void): Promise<UnlistenF
 export function onRunClosed(handler: (run: RunInfo) => void): Promise<UnlistenFn> {
   if (!isTauri()) return Promise.resolve(() => {})
   return listen<RunInfo>(RUN_CLOSED_EVENT, (event) => handler(event.payload))
+}
+
+/** Opens a regular terminal at `place`. Fails with an `EntryError`. */
+export function openTerminal(place: TerminalPlace): Promise<RunInfo> {
+  if (!isTauri()) return Promise.reject(new Error(strings.errors.needsApp))
+  return invoke<RunInfo>("open_terminal", { place })
+}
+
+/** Types an entry's command in the terminal `run` without entering it, or in a new one when `run` is null or busy.
+ * Gives the terminal used. Fails with an `EntryError`. */
+export function insertIntoTerminal(entry: EntryKey, args: string | null, run: RunId | null): Promise<RunInfo> {
+  if (!isTauri()) return Promise.reject(new Error(strings.errors.needsApp))
+  return invoke<RunInfo>("insert_into_terminal", { entry, arguments: args, run })
 }
 
 /** Development only: runs `text` with `cmd` in the home folder, as if typed at its prompt. */
@@ -469,9 +483,18 @@ export function onShowRun(handler: (run: RunId) => void): Promise<UnlistenFn> {
   return listen<RunId>(SHOW_RUN_EVENT, (event) => handler(event.payload))
 }
 
+/** Sent by the app when a new terminal's shortcut brings the window forward. */
+const NEW_TERMINAL_EVENT = "new-terminal"
+
+/** Calls `handler` when a new terminal's shortcut is pressed, the window already forward. */
+export function onNewTerminal(handler: () => void): Promise<UnlistenFn> {
+  if (!isTauri()) return Promise.resolve(() => {})
+  return listen(NEW_TERMINAL_EVENT, () => handler())
+}
+
 /** Settings → Background: the shortcut, Start with Windows, the start tab, and whether the first run's steps are done. */
 export function backgroundOptions(): Promise<BackgroundSettings> {
-  if (!isTauri()) return Promise.resolve({ shortcut: null, searchShortcut: null, startWithWindows: false, setupDone: true, startTab: { kind: "all" } })
+  if (!isTauri()) return Promise.resolve({ shortcut: null, searchShortcut: null, terminalShortcut: null, startWithWindows: false, setupDone: true, startTab: { kind: "all" } })
   return invoke<BackgroundSettings>("background_options")
 }
 
@@ -482,7 +505,7 @@ export function saveBackgroundOptions(options: BackgroundSettings): Promise<Back
   return invoke<BackgroundSettings>("save_background_options", { options })
 }
 
-/** Registers another shortcut for the window or the search bar, or none. Fails with a `ShortcutError`, keeping the old one. */
+/** Registers another shortcut for the window, the search bar or a new terminal, or none. Fails with a `ShortcutError`, keeping the old one. */
 export function changeShortcut(target: ShortcutTarget, shortcut: Shortcut | null): Promise<BackgroundSettings> {
   if (!isTauri()) return Promise.reject(new Error(strings.errors.needsApp))
   return invoke<BackgroundSettings>("change_shortcut", { target, shortcut })

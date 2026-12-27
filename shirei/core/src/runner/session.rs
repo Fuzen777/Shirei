@@ -11,6 +11,7 @@ use portable_pty::{CommandBuilder, MasterPty, PtySize, native_pty_system};
 use super::environment::fresh_environment;
 use super::job::ProcessTree;
 use super::scrollback::Scrollback;
+use super::shell::{Shell, TerminalInfo};
 use super::waiting::Watched;
 use super::{OutputSink, RunError, SpawnSpec, TerminalSize};
 use crate::sync::lock;
@@ -76,13 +77,16 @@ pub struct RunSession {
 
 impl RunSession {
     /// Starts `spec` in a new pseudo-console of `size`, in the user's current environment. Its output goes to
-    /// `output`; `on_input_change` is called each time it starts or stops waiting for an answer, and `on_end` once it
-    /// has ended and all its output has been read, after the last `on_input_change`.
+    /// `output`; `on_input_change` is called each time it starts or stops waiting for an answer, `on_shell_change` each
+    /// time `shell`, a regular terminal's, does something else, and `on_end` once it has ended and all its output has
+    /// been read, after the last of the others.
     pub fn start(
         spec: &SpawnSpec,
         size: TerminalSize,
         output: Arc<Mutex<RunOutput>>,
+        shell: Option<Arc<Shell>>,
         on_input_change: impl Fn(bool) + Send + 'static,
+        on_shell_change: impl Fn(TerminalInfo) + Send + Sync + 'static,
         on_end: impl FnOnce(Ended) + Send + 'static,
     ) -> Result<Arc<Self>, RunError> {
         let program = spec.program.display().to_string();
@@ -143,6 +147,9 @@ impl RunSession {
             watched: Watched::new(size),
         });
 
+        let on_shell_change = Arc::new(on_shell_change);
+        let read_shell = shell.clone();
+        let on_mark = Arc::clone(&on_shell_change);
         let answering = Arc::clone(&session);
         let reading = thread::spawn(move || {
             let mut buffer = vec![0; READ_SIZE];
@@ -160,15 +167,37 @@ impl RunSession {
                 if !bytes.is_empty() {
                     lock(&output).push(bytes);
                     answering.watched.push(bytes);
+                    if let Some(shell) = &read_shell {
+                        let change = shell.read(bytes);
+                        if let Some(info) = change.info {
+                            on_mark(info);
+                        }
+                        if let Some(input) = change.input {
+                            // Best effort: the shell may have just ended.
+                            let _ = answering.write(input.as_bytes());
+                        }
+                    }
                 }
             }
         });
 
         let followed = Arc::clone(&session);
         let following = thread::spawn(move || {
-            followed
-                .watched
-                .follow(|| followed.tree.reads_console(), on_input_change);
+            let may_ask = || {
+                let Some(shell) = &shell else {
+                    return true;
+                };
+                if let Some(info) = shell.check_without_marks(|| followed.tree.process_count()) {
+                    on_shell_change(info);
+                }
+                shell.runs_command()
+            };
+            followed.watched.follow(
+                shell.is_some(),
+                may_ask,
+                || followed.tree.reads_console(),
+                on_input_change,
+            );
         });
 
         let waited = Arc::clone(&session);

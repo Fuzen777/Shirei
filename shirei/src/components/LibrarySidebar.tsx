@@ -1,17 +1,20 @@
 import { useState, type MouseEvent } from "react"
-import { Folder, Folders, History, LayoutList, Palette, Pencil, PenLine, Play, Plus, Star, Terminal, Trash2 } from "lucide-react"
+import { Folder, Folders, History, LayoutList, Palette, Pencil, PenLine, Play, Plus, SquareTerminal, Star, Terminal, Trash2 } from "lucide-react"
 import type { Entry } from "../bindings/Entry"
 import type { FolderIcon } from "../bindings/FolderIcon"
 import type { ResolvedVirtualFolder } from "../bindings/ResolvedVirtualFolder"
 import type { Root } from "../bindings/Root"
 import type { RootId } from "../bindings/RootId"
+import type { RunInfo } from "../bindings/RunInfo"
 import { folderIconFor } from "../icons"
 import { entryId, folderTree, placeIsWithin, samePlace, type FolderNode, type Place } from "../places"
+import { tabHint, tabStatus } from "../runStatus"
 import { strings } from "../strings"
 import { ContextMenu } from "./ContextMenu"
 import { EntryIcon } from "./EntryIcon"
 import { Sidebar, SidebarGroup, SidebarItem } from "./Sidebar"
 import { Tooltip } from "./Tooltip"
+import { classes } from "./styles"
 
 interface LibrarySidebarProps {
   roots: readonly Root[]
@@ -20,6 +23,13 @@ interface LibrarySidebarProps {
   virtualFolders: readonly ResolvedVirtualFolder[]
   /** How many entries are running now. */
   runningCount: number
+  /** The open terminals that run no script. */
+  terminals: readonly RunInfo[]
+  /** Shows a terminal's tab, with the keyboard in it. */
+  onSelectTerminal: (terminal: RunInfo) => void
+  onCloseTerminal: (terminal: RunInfo) => void
+  /** Open Terminal Here, on a root (no folders) or a category or project. */
+  onOpenTerminal: (node: FolderNode) => void
   /** The place the list shows; none while a search or Settings shows instead. */
   current: Place | null
   onSelect: (place: Place) => void
@@ -38,13 +48,17 @@ type SidebarMenu =
   | { kind: "folder"; node: FolderNode; at: { x: number; y: number } }
   | { kind: "virtualFolder"; folder: ResolvedVirtualFolder; at: { x: number; y: number } }
 
-/** The sidebar's places: Library, Virtual Folders, then each root's categories and projects. */
+/** The sidebar's places: Library, the open terminals, Virtual Folders, then each root's categories and projects. */
 export function LibrarySidebar({
   roots,
   entries,
   folderIcons,
   virtualFolders,
   runningCount,
+  terminals,
+  onSelectTerminal,
+  onCloseTerminal,
+  onOpenTerminal,
   current,
   onSelect,
   onNewCommand,
@@ -85,6 +99,23 @@ export function LibrarySidebar({
         {item({ kind: "running" }, strings.places.running, Play, runningCount > 0 ? runningCount : undefined)}
         {item({ kind: "recent" }, strings.places.recent, History)}
       </SidebarGroup>
+      {terminals.length > 0 && (
+        <SidebarGroup title={strings.terminals.group}>
+          {terminals.map((terminal) => {
+            const { icon: Icon, className: iconClassName, label } = tabStatus(terminal)
+            return (
+              <SidebarItem
+                key={terminal.id}
+                label={terminal.title}
+                leading={<Icon size={14} aria-label={label} className={classes("shrink-0", iconClassName)} />}
+                hint={tabHint(terminal)}
+                onSelect={() => onSelectTerminal(terminal)}
+                onMiddleClick={() => onCloseTerminal(terminal)}
+              />
+            )
+          })}
+        </SidebarGroup>
+      )}
       <SidebarGroup
         title={strings.places.virtualFolders}
         action={
@@ -146,6 +177,11 @@ export function LibrarySidebar({
               label: strings.commands.new,
               icon: Terminal,
               onSelect: () => onNewCommand(menu.node.root, menu.node.folders),
+            },
+            {
+              label: strings.terminals.openHere,
+              icon: SquareTerminal,
+              onSelect: () => onOpenTerminal(menu.node),
             },
           ]}
           at={menu.at}

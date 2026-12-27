@@ -17,13 +17,13 @@ use crate::registry::apply::RegistryFiles;
 use crate::registry::snapshot::Snapshot;
 use crate::registry::store::SnapshotId;
 use crate::registry::undo::{self, RegistryConflict};
-use crate::roots::Root;
+use crate::roots::{Root, RootId};
 use crate::runner::elevation::{self, SudoMode, WindowError};
 use crate::runner::environment::fresh_environment;
 use crate::runner::interpreters::{self, MissingProgram};
 use crate::runner::{
-    RunError, RunHook, RunId, RunInfo, RunManager, RunState, SpawnSpec, StartOptions, arguments,
-    detached,
+    RunError, RunHook, RunId, RunInfo, RunManager, RunState, SpawnSpec, StartOptions, TerminalInfo,
+    arguments, detached, shell,
 };
 use crate::settings::{AlreadyRunningAction, SettingsStore};
 
@@ -103,7 +103,7 @@ pub struct RunRequest {
 pub enum RunStart {
     /// It runs in a tab: a new run, the one already in progress, or a reused/restarted tab.
     Tab {
-        run: RunInfo,
+        run: Box<RunInfo>,
         /// True when an existing tab was reused/restarted and its xterm.js terminal must reset and reattach.
         reused: bool,
     },
@@ -113,6 +113,27 @@ pub enum RunStart {
     Window,
     /// Elevated, but Windows' prompt was declined.
     Cancelled,
+}
+
+/// Where a regular terminal opens. One that isn't there any more opens in the user's home folder.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Deserialize, TS)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+#[ts(export)]
+pub enum TerminalPlace {
+    Home,
+    /// A root, or a folder under it.
+    Folder {
+        root: RootId,
+        folders: Vec<String>,
+    },
+    /// The folder a script is in, or the one a custom command runs in.
+    Entry {
+        entry: EntryKey,
+    },
+    /// The folder another terminal is in now.
+    Terminal {
+        run: RunId,
+    },
 }
 
 /// The file an entry is in.
@@ -270,7 +291,7 @@ impl Launcher<'_> {
         if let Some(running) = running {
             if is_registry {
                 return Ok(RunStart::Tab {
-                    run: running,
+                    run: Box::new(running),
                     reused: false,
                 });
             }
@@ -283,7 +304,7 @@ impl Launcher<'_> {
             match action {
                 AlreadyRunningAction::FocusExisting | AlreadyRunningAction::Ask => {
                     return Ok(RunStart::Tab {
-                        run: running,
+                        run: Box::new(running),
                         reused: false,
                     });
                 }
@@ -381,6 +402,7 @@ impl Launcher<'_> {
             hook: start.hook.clone(),
             elevated: start.elevated,
             ongoing: start.ongoing,
+            shell: None,
         };
         match self.runs.stop_and_restart_with(
             id,
@@ -390,7 +412,10 @@ impl Launcher<'_> {
             start.arguments.clone(),
             options,
         ) {
-            Ok(run) => Ok(RunStart::Tab { run, reused: true }),
+            Ok(run) => Ok(RunStart::Tab {
+                run: Box::new(run),
+                reused: true,
+            }),
             Err(RunError::UnknownRun) => self.start_new_tab(start),
             Err(error) => Err(EntryError::NotStarted {
                 detail: error.to_string(),
@@ -416,6 +441,7 @@ impl Launcher<'_> {
                 hook: start.hook.clone(),
                 elevated: start.elevated,
                 ongoing: start.ongoing,
+                shell: None,
             };
             match self.runs.restart_with(
                 finished.id,
@@ -425,7 +451,12 @@ impl Launcher<'_> {
                 start.arguments.clone(),
                 options,
             ) {
-                Ok(run) => return Ok(RunStart::Tab { run, reused: true }),
+                Ok(run) => {
+                    return Ok(RunStart::Tab {
+                        run: Box::new(run),
+                        reused: true,
+                    });
+                }
                 Err(RunError::UnknownRun) => {}
                 Err(error) => {
                     return Err(EntryError::NotStarted {
@@ -448,9 +479,13 @@ impl Launcher<'_> {
                     hook: start.hook,
                     elevated: start.elevated,
                     ongoing: start.ongoing,
+                    shell: None,
                 },
             )
-            .map(|run| RunStart::Tab { run, reused: false })
+            .map(|run| RunStart::Tab {
+                run: Box::new(run),
+                reused: false,
+            })
             .map_err(|error| EntryError::NotStarted {
                 detail: error.to_string(),
             })
@@ -591,6 +626,91 @@ impl Launcher<'_> {
             arguments: String::new(),
             hook: Some(self.registry.undo_hook(key.clone(), id)),
         })
+    }
+
+    /// Opens a regular terminal at `place`.
+    pub fn open_terminal(&self, place: TerminalPlace) -> Result<RunInfo, EntryError> {
+        let folder = match place {
+            TerminalPlace::Home => None,
+            TerminalPlace::Folder { root, folders } => self
+                .settings
+                .get()
+                .roots
+                .into_iter()
+                .find(|known| known.id == root)
+                .map(|root| {
+                    let mut folder = root.path;
+                    folder.extend(folders);
+                    folder
+                }),
+            TerminalPlace::Entry { entry } => {
+                let (root, entry) = self.find(&entry)?;
+                let path = entry_path(&root, &entry);
+                match entry.command {
+                    Some(_) => Some(path),
+                    None => path.parent().map(Path::to_path_buf),
+                }
+            }
+            TerminalPlace::Terminal { run } => self.terminal(run).map(|terminal| terminal.folder),
+        };
+        self.open_terminal_in(folder, None)
+    }
+
+    /// Types a script's command at the prompt of the terminal `run` without entering it, or in a new terminal in the
+    /// script's folder when there is no such terminal or it's busy. Gives the terminal used.
+    pub fn insert_into_terminal(
+        &self,
+        key: &EntryKey,
+        arguments: Option<String>,
+        run: Option<RunId>,
+    ) -> Result<RunInfo, EntryError> {
+        let (root, entry) = self.find(key)?;
+        let arguments = self.arguments(key, arguments);
+        let spec = spawn_spec(&root, &entry, &arguments)?;
+        let idle = run
+            .and_then(|run| self.runs.list().into_iter().find(|info| info.id == run))
+            .filter(|info| info.state == RunState::Running && !info.in_progress());
+        if let Some(info) = idle
+            && let Some(terminal) = &info.terminal
+        {
+            let typed = shell::typed_command(&spec, &terminal.folder);
+            self.runs
+                .write(info.id, typed.as_bytes())
+                .map_err(|error| EntryError::NotStarted {
+                    detail: error.to_string(),
+                })?;
+            return Ok(info);
+        }
+        let typed = shell::typed_command(&spec, &spec.folder);
+        self.open_terminal_in(Some(spec.folder), Some(typed))
+    }
+
+    fn terminal(&self, run: RunId) -> Option<TerminalInfo> {
+        let info = self.runs.list().into_iter().find(|info| info.id == run)?;
+        info.terminal
+    }
+
+    fn open_terminal_in(
+        &self,
+        folder: Option<PathBuf>,
+        first_input: Option<String>,
+    ) -> Result<RunInfo, EntryError> {
+        let folder = folder
+            .filter(|folder| folder.is_dir())
+            .or_else(dirs::home_dir)
+            .unwrap_or_else(|| PathBuf::from("\\"));
+        let environment = fresh_environment();
+        let program = interpreters::resolve(
+            Path::new(shell::PROGRAM),
+            interpreters::path_variable(&environment),
+            &folder,
+        )
+        .map_err(|MissingProgram(program)| EntryError::MissingProgram { program })?;
+        self.runs
+            .open_terminal(program, folder, first_input)
+            .map_err(|error| EntryError::NotStarted {
+                detail: error.to_string(),
+            })
     }
 
     /// What the details show of `key`.

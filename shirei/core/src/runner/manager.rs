@@ -1,10 +1,12 @@
 //! Every run of the app, by id: started, attached to terminals, stopped, rerun and closed.
 
 use std::collections::BTreeMap;
+use std::path::PathBuf;
 use std::sync::{Arc, Condvar, Mutex, PoisonError, Weak};
 use std::time::{Duration, Instant};
 
 use super::session::{Ended, RunOutput, RunSession};
+use super::shell::{Shell, TerminalInfo};
 use super::{
     OutputSink, RunError, RunHook, RunId, RunInfo, RunListener, RunState, SpawnSpec, StartOptions,
     TerminalSize, now_ms,
@@ -21,6 +23,9 @@ struct Shared {
     runs: Mutex<Runs>,
     ended: Condvar,
     listener: Arc<dyn RunListener>,
+    /// Held from reading what a run in progress turned to until the listener is told, as two threads follow a run: what
+    /// it hears last is then what is so.
+    telling: Mutex<()>,
 }
 
 #[derive(Default)]
@@ -41,15 +46,29 @@ struct Run {
     /// True after `session` is cleared while its hook and listener still settle the ended state.
     settling: bool,
     hook: Option<Arc<dyn RunHook>>,
+    /// A regular terminal's.
+    shell: Option<Arc<Shell>>,
+}
+
+/// A program started by a shell in the background is told to ignore Ctrl+C, and so is everything it starts in turn. The
+/// app itself may be started so (by a script that installs it), which would leave Ctrl+C dead in every terminal.
+fn let_runs_take_ctrl_c() {
+    #[cfg(windows)]
+    // SAFETY: no handler is passed, only the setting that this process's children inherit.
+    unsafe {
+        windows_sys::Win32::System::Console::SetConsoleCtrlHandler(None, 0);
+    }
 }
 
 impl RunManager {
     pub fn new(listener: Arc<dyn RunListener>) -> Self {
+        let_runs_take_ctrl_c();
         Self {
             shared: Arc::new(Shared {
                 runs: Mutex::default(),
                 ended: Condvar::new(),
                 listener,
+                telling: Mutex::default(),
             }),
         }
     }
@@ -86,7 +105,7 @@ impl RunManager {
         let id = RunId(runs.last_id);
         let size = TerminalSize::default();
         let output = Arc::default();
-        let session = match self.launch(id, &spec, size, &output) {
+        let session = match self.launch(id, &spec, size, &output, options.shell.clone()) {
             Ok(session) => session,
             Err(error) => {
                 drop(runs);
@@ -108,6 +127,7 @@ impl RunManager {
             elevated: options.elevated,
             ongoing: options.ongoing,
             needs_input: false,
+            terminal: options.shell.as_ref().map(|shell| shell.info()),
         };
         runs.by_id.insert(
             id,
@@ -119,11 +139,32 @@ impl RunManager {
                 session: Some(session),
                 settling: false,
                 hook: options.hook,
+                shell: options.shell,
             },
         );
         drop(runs);
         self.shared.listener.changed(&info);
         Ok(info)
+    }
+
+    /// Opens a regular terminal: `program`, PowerShell 7, in `folder`, with `first_input` typed at its first prompt.
+    pub fn open_terminal(
+        &self,
+        program: PathBuf,
+        folder: PathBuf,
+        first_input: Option<String>,
+    ) -> Result<RunInfo, RunError> {
+        let shell = Arc::new(Shell::new(folder, first_input));
+        self.start_with(
+            shell.info().title(),
+            shell.spec(program),
+            None,
+            String::new(),
+            StartOptions {
+                shell: Some(shell),
+                ..StartOptions::default()
+            },
+        )
     }
 
     /// Starts a finished run again, under the same id, with its output cleared. Its terminal is detached and attaches
@@ -142,7 +183,7 @@ impl RunManager {
         }
         let output = Arc::clone(&run.output);
         lock(&output).reset();
-        let session = match self.launch(id, &run.spec.clone(), run.size, &output) {
+        let session = match self.launch(id, &run.spec, run.size, &output, run.shell.clone()) {
             Ok(session) => session,
             Err(error) => {
                 if let Some(hook) = &run.hook {
@@ -187,7 +228,7 @@ impl RunManager {
         let output = Arc::clone(&run.output);
         let size = run.size;
         lock(&output).reset();
-        let session = match self.launch(id, &spec, size, &output) {
+        let session = match self.launch(id, &spec, size, &output, options.shell.clone()) {
             Ok(session) => session,
             Err(error) => {
                 if let Some(hook) = &options.hook {
@@ -199,6 +240,8 @@ impl RunManager {
         let run = runs.by_id.get_mut(&id).ok_or(RunError::UnknownRun)?;
         run.spec = spec;
         run.hook = options.hook;
+        run.info.terminal = options.shell.as_ref().map(|shell| shell.info());
+        run.shell = options.shell;
         run.session = Some(session);
         run.info.title = title;
         run.info.entry = entry;
@@ -264,14 +307,18 @@ impl RunManager {
         spec: &SpawnSpec,
         size: TerminalSize,
         output: &Arc<Mutex<RunOutput>>,
+        shell: Option<Arc<Shell>>,
     ) -> Result<Arc<RunSession>, RunError> {
         let shared = Arc::downgrade(&self.shared);
         let asked = Weak::clone(&shared);
+        let followed = Weak::clone(&shared);
         RunSession::start(
             spec,
             size,
             Arc::clone(output),
+            shell,
             move |needs_input| Shared::input_changed(&asked, id, needs_input),
+            move |info| Shared::terminal_changed(&followed, id, info),
             move |ended| Shared::ended(&shared, id, ended),
         )
     }
@@ -402,6 +449,7 @@ impl Shared {
         let Some(shared) = shared.upgrade() else {
             return;
         };
+        let _telling = lock(&shared.telling);
         let info = {
             let mut runs = lock(&shared.runs);
             let Some(run) = runs.by_id.get_mut(&id) else {
@@ -413,14 +461,42 @@ impl Shared {
         shared.listener.input_changed(&info);
     }
 
+    /// Records what a regular terminal does now, in its title too, and tells the listener. Nothing for a closed one.
+    fn terminal_changed(shared: &Weak<Self>, id: RunId, terminal: TerminalInfo) {
+        let Some(shared) = shared.upgrade() else {
+            return;
+        };
+        let _telling = lock(&shared.telling);
+        let info = {
+            let mut runs = lock(&shared.runs);
+            let Some(run) = runs.by_id.get_mut(&id) else {
+                return;
+            };
+            run.info.title = terminal.title();
+            run.info.terminal = Some(terminal);
+            run.info.clone()
+        };
+        shared.listener.terminal_changed(&info);
+    }
+
     /// Records how a run ended and tells the listener. A run closed while still running notifies `closed` instead of
-    /// `changed`, so the UI never puts its tab back.
+    /// `changed`, so the UI never puts its tab back; so does a regular terminal whose shell exits, which closes it.
     fn ended(shared: &Weak<Self>, id: RunId, ended: Ended) {
         let Some(shared) = shared.upgrade() else {
             return;
         };
         let (info, hook, was_closed) = {
             let mut runs = lock(&shared.runs);
+            let shell_exited = |run: &Run| {
+                run.shell
+                    .as_ref()
+                    .is_some_and(|shell| shell.closes_on_exit())
+            };
+            if runs.by_id.get(&id).is_some_and(shell_exited)
+                && let Some(run) = runs.by_id.remove(&id)
+            {
+                runs.closing.insert(id, run);
+            }
             let (mut run_owned, run_ref, was_closed) = if let Some(run) = runs.by_id.get_mut(&id) {
                 (None, Some(run), false)
             } else if let Some(run) = runs.closing.remove(&id) {
@@ -478,10 +554,16 @@ mod tests {
         closed: Mutex<Vec<RunInfo>>,
         /// Each `needs_input` a run turned to.
         inputs: Mutex<Vec<bool>>,
+        /// Each thing a regular terminal turned to.
+        terminals: Mutex<Vec<RunInfo>>,
         changed: Condvar,
     }
 
     impl RunListener for Recorder {
+        fn terminal_changed(&self, run: &RunInfo) {
+            lock(&self.terminals).push(run.clone());
+        }
+
         fn changed(&self, run: &RunInfo) {
             lock(&self.changes).push(run.clone());
             self.changed.notify_all();
@@ -760,6 +842,7 @@ mod tests {
                         hook: Some(hook.clone()),
                         elevated: false,
                         ongoing: false,
+                        shell: None,
                     },
                 )
                 .expect("starts");
@@ -865,6 +948,7 @@ mod tests {
                         hook: Some(hook.clone()),
                         elevated: false,
                         ongoing: false,
+                        shell: None,
                     },
                 )
                 .expect("starts");
@@ -920,5 +1004,106 @@ mod tests {
                 thread::sleep(Duration::from_millis(20));
             }
         });
+    }
+
+    /// Waits for a run to be as `wanted`, or fails after 8 seconds.
+    #[cfg(windows)]
+    fn wait_until(manager: &RunManager, what: &str, wanted: impl Fn(&RunInfo) -> bool) -> RunInfo {
+        let started_at = Instant::now();
+        loop {
+            if let Some(run) = manager.list().into_iter().find(&wanted) {
+                return run;
+            }
+            assert!(
+                started_at.elapsed() < Duration::from_secs(8),
+                "{what}: {:?}",
+                manager.list()
+            );
+            thread::sleep(Duration::from_millis(20));
+        }
+    }
+
+    #[cfg(windows)]
+    fn is_at_prompt_in(run: &RunInfo, folder: &str) -> bool {
+        run.terminal.as_ref().is_some_and(|terminal| {
+            !terminal.busy
+                && terminal
+                    .folder
+                    .to_string_lossy()
+                    .eq_ignore_ascii_case(folder)
+        })
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn a_terminal_follows_its_folder_and_commands_and_closes_on_exit() {
+        within_time_limit(|manager, recorder| {
+            // Typed at the first prompt, but not entered.
+            let run = manager
+                .open_terminal("pwsh".into(), "C:\\".into(), Some("cd C:\\Windows".into()))
+                .expect("opens");
+            assert!(!run.in_progress());
+            let output = Collector::default();
+            manager
+                .attach(run.id, Box::new(output.clone()))
+                .expect("attaches");
+            let started_at = Instant::now();
+            while !output.text().contains("Windows") {
+                assert!(started_at.elapsed() < Duration::from_secs(8), "no prompt");
+                thread::sleep(Duration::from_millis(20));
+            }
+            thread::sleep(Duration::from_millis(1200));
+            assert!(
+                lock(&recorder.inputs).is_empty(),
+                "a prompt isn't a question"
+            );
+            manager.write(run.id, b"\r").expect("enters");
+            let moved = wait_until(manager, "didn't move", |run| {
+                is_at_prompt_in(run, "C:\\Windows")
+            });
+            assert_eq!(moved.title, "Windows");
+
+            manager.write(run.id, b"Read-Host 'Name'\r").expect("asks");
+            let asking = wait_until(manager, "didn't ask", |run| run.needs_input);
+            assert!(asking.in_progress());
+            assert_eq!(asking.title, "Read-Host 'Name'");
+            manager.write(run.id, b"me\r").expect("answers");
+            wait_until(manager, "didn't go on", |run| {
+                !run.needs_input && !run.in_progress()
+            });
+
+            manager.write(run.id, b"exit 3\r").expect("exits");
+            recorder.wait_for_close(run.id, Duration::from_secs(5));
+            assert!(manager.list().is_empty());
+        });
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn closing_a_terminal_ends_what_it_started() {
+        within_time_limit(|manager, recorder| {
+            let run = manager
+                .open_terminal("pwsh".into(), "C:\\".into(), None)
+                .expect("opens");
+            wait_until(manager, "no prompt", |run| reached_prompt(run, manager));
+            let session = manager.session(run.id).expect("runs");
+            manager
+                .write(run.id, b"ping -n 30 127.0.0.1\r")
+                .expect("types");
+            wait_until(manager, "isn't busy", RunInfo::in_progress);
+            wait_for_active_processes(&session, 2, Duration::from_secs(5));
+            manager.close(run.id);
+            recorder.wait_for_close(run.id, Duration::from_secs(3));
+            assert_eq!(session.active_processes(), 0);
+        });
+    }
+
+    #[cfg(windows)]
+    fn reached_prompt(run: &RunInfo, manager: &RunManager) -> bool {
+        lock(&manager.shared.runs)
+            .by_id
+            .get(&run.id)
+            .and_then(|run| run.shell.as_ref())
+            .is_some_and(|shell| shell.closes_on_exit())
     }
 }

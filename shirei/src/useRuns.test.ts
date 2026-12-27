@@ -22,6 +22,7 @@ function makeRun(id: number, state: RunInfo["state"] = "succeeded"): RunInfo {
     elevated: false,
     ongoing: false,
     needsInput: false,
+    terminal: null,
   }
 }
 

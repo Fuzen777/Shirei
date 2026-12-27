@@ -281,6 +281,8 @@ pub struct BackgroundSettings {
     pub shortcut: Option<Shortcut>,
     /// The keys that open the search bar over any app. None until the user picks some.
     pub search_shortcut: Option<Shortcut>,
+    /// The keys that open a new terminal from any app. None until the user picks some.
+    pub terminal_shortcut: Option<Shortcut>,
     /// Whether Windows starts the app, in the tray, at sign-in. Release builds only.
     pub start_with_windows: bool,
     /// Whether the first run's steps (the shortcut, then Start with Windows) were done or skipped.
@@ -289,13 +291,18 @@ pub struct BackgroundSettings {
     pub start_tab: StartTab,
 }
 
-/// Which of the two global shortcuts: the window's or the search bar's.
+/// Which of the global shortcuts: the window's, the search bar's or a new terminal's.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub enum ShortcutTarget {
     Window,
     SearchBar,
+    Terminal,
+}
+
+impl ShortcutTarget {
+    pub const ALL: [Self; 3] = [Self::Window, Self::SearchBar, Self::Terminal];
 }
 
 impl BackgroundSettings {
@@ -303,6 +310,7 @@ impl BackgroundSettings {
         match target {
             ShortcutTarget::Window => self.shortcut,
             ShortcutTarget::SearchBar => self.search_shortcut,
+            ShortcutTarget::Terminal => self.terminal_shortcut,
         }
     }
 
@@ -310,21 +318,21 @@ impl BackgroundSettings {
         match target {
             ShortcutTarget::Window => self.shortcut = shortcut,
             ShortcutTarget::SearchBar => self.search_shortcut = shortcut,
+            ShortcutTarget::Terminal => self.terminal_shortcut = shortcut,
         }
     }
 
-    /// Whether `shortcut` can be `target`'s: keys Windows can be asked for, which the other one doesn't have.
+    /// Whether `shortcut` can be `target`'s: keys Windows can be asked for, which no other one has.
     pub fn check_shortcut(
         &self,
         target: ShortcutTarget,
         shortcut: Shortcut,
     ) -> Result<(), ShortcutError> {
         shortcut.check()?;
-        let other = match target {
-            ShortcutTarget::Window => ShortcutTarget::SearchBar,
-            ShortcutTarget::SearchBar => ShortcutTarget::Window,
-        };
-        if self.shortcut_of(other) == Some(shortcut) {
+        let used = ShortcutTarget::ALL
+            .into_iter()
+            .any(|other| other != target && self.shortcut_of(other) == Some(shortcut));
+        if used {
             return Err(ShortcutError::UsedHere);
         }
         Ok(())
@@ -385,8 +393,8 @@ pub enum ShortcutError {
     /// Windows refused it: another app holds it.
     #[error("another app holds the shortcut")]
     Taken,
-    /// The app's other shortcut has the same keys.
-    #[error("the app's other shortcut has these keys")]
+    /// Another of the app's shortcuts has the same keys.
+    #[error("another of the app's shortcuts has these keys")]
     UsedHere,
     #[error("{detail}")]
     NotSaved { detail: String },

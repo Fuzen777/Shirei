@@ -2,12 +2,14 @@ import { useCallback, useEffect, useRef, useState } from "react"
 import { useQueryClient } from "@tanstack/react-query"
 import {
   closeRun,
+  insertIntoTerminal,
   listRuns,
   onElevatedRunEnded,
   onRegistryChanged,
   onRunChanged,
   onRunClosed,
   onSearchBarRan,
+  openTerminal,
   queryKeys,
   restartRun,
   runCommandLine,
@@ -20,6 +22,7 @@ import type { RunId } from "./bindings/RunId"
 import type { RunInfo } from "./bindings/RunInfo"
 import type { RunRequest } from "./bindings/RunRequest"
 import type { RunStart } from "./bindings/RunStart"
+import type { TerminalPlace } from "./bindings/TerminalPlace"
 import { disposeTerminal, reattachTerminal, setNeedsInput } from "./terminals"
 
 /** The runs list with `run` in it, in place of its earlier state, or at the end when it's new. */
@@ -57,6 +60,15 @@ export function useRuns() {
     runsRef.current = runs
   }, [runs])
 
+  /** Drops a closed run's tab and terminal, showing the tab beside it if it was the one shown. */
+  const forget = useCallback((run: RunId) => {
+    closedIds.current.add(run)
+    disposeTerminal(run)
+    const snapshot = runsRef.current
+    setRuns((list) => list.filter(({ id }) => id !== run))
+    setActiveRun((active) => nextActiveRunAfterClose(snapshot, active, run))
+  }, [])
+
   useEffect(() => {
     let current = true
     // Runs outlive the page (a reload in development): they come back as tabs.
@@ -75,8 +87,7 @@ export function useRuns() {
       if (run.entry !== null) refreshEntries()
     })
     const listeningToClosed = onRunClosed((run) => {
-      closedIds.current.add(run.id)
-      setRuns((list) => list.filter(({ id }) => id !== run.id))
+      forget(run.id)
       if (run.entry !== null) refreshEntries()
     })
     // A registry file's status and Undo Last Apply change once its import or undo ended; a run in an administrator's
@@ -101,7 +112,7 @@ export function useRuns() {
         void unlistening.then((unlisten) => unlisten())
       }
     }
-  }, [queryClient])
+  }, [queryClient, forget])
 
   /** Shows what a start did: a tab becomes the one shown. With no tab (Detached, an administrator's window, a declined
    * prompt), the rows and details read the history again, since no `run-changed` follows. */
@@ -144,14 +155,49 @@ export function useRuns() {
     reattachTerminal(run)
   }, [])
 
-  const close = useCallback(async (run: RunId) => {
-    closedIds.current.add(run)
-    await closeRun(run)
-    disposeTerminal(run)
-    const snapshot = runsRef.current
-    setRuns((list) => list.filter(({ id }) => id !== run))
-    setActiveRun((active) => nextActiveRunAfterClose(snapshot, active, run))
+  const close = useCallback(
+    async (run: RunId) => {
+      closedIds.current.add(run)
+      await closeRun(run)
+      forget(run)
+    },
+    [forget],
+  )
+
+  /** Shows a regular terminal's tab, new or not. */
+  const showTerminalTab = useCallback((run: RunInfo) => {
+    // What the app said of it since is newer than what opening it answered.
+    setRuns((list) => (list.some(({ id }) => id === run.id) ? list : [...list, run]))
+    setActiveRun(run.id)
   }, [])
 
-  return { runs, activeRun, setActiveRun, startEntry, startUndo, startCommandLine, stop, rerun, close }
+  /** Opens a regular terminal at `place`. */
+  const startTerminal = useCallback(
+    async (place: TerminalPlace) => showTerminalTab(await openTerminal(place)),
+    [showTerminalTab],
+  )
+
+  /** Types an entry's command in the terminal `run`, or in a new one when it's null or busy. Gives the one used. */
+  const insertCommand = useCallback(
+    async (entry: EntryKey, typedArguments: string | null, run: RunId | null) => {
+      const used = await insertIntoTerminal(entry, typedArguments, run)
+      showTerminalTab(used)
+      return used.id
+    },
+    [showTerminalTab],
+  )
+
+  return {
+    runs,
+    activeRun,
+    setActiveRun,
+    startEntry,
+    startUndo,
+    startCommandLine,
+    startTerminal,
+    insertCommand,
+    stop,
+    rerun,
+    close,
+  }
 }

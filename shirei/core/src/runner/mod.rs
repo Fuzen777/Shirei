@@ -13,6 +13,7 @@ pub mod job;
 pub mod manager;
 pub mod scrollback;
 pub mod session;
+pub mod shell;
 pub mod waiting;
 
 use std::ffi::OsString;
@@ -23,6 +24,7 @@ use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
 pub use manager::RunManager;
+pub use shell::TerminalInfo;
 
 use crate::index::EntryKey;
 
@@ -77,7 +79,7 @@ pub enum RunState {
 pub struct RunInfo {
     pub id: RunId,
     pub title: String,
-    /// The entry it runs; none for a command line typed in development.
+    /// The entry it runs; none for a regular terminal, or a command line typed in development.
     pub entry: Option<EntryKey>,
     /// The arguments as they were typed, for the history.
     pub arguments: String,
@@ -96,6 +98,16 @@ pub struct RunInfo {
     pub ongoing: bool,
     /// Whether it waits for an answer typed in its terminal (runner/waiting.rs).
     pub needs_input: bool,
+    /// What a regular terminal is doing; none for the run of a script. `title` follows it.
+    pub terminal: Option<TerminalInfo>,
+}
+
+impl RunInfo {
+    /// Whether ending it now would cut something short: it runs, and isn't a terminal waiting at its prompt.
+    pub fn in_progress(&self) -> bool {
+        self.state == RunState::Running
+            && self.terminal.as_ref().is_none_or(|terminal| terminal.busy)
+    }
 }
 
 /// A terminal's size in character cells.
@@ -134,7 +146,11 @@ pub trait RunListener: Send + Sync {
     /// A run in progress started waiting for an answer, or no longer does (`RunInfo::needs_input`).
     fn input_changed(&self, _run: &RunInfo) {}
 
-    /// A run closed while still in progress has finished ending (its process tree stopped).
+    /// A regular terminal went to another folder, or started or ended a command (`RunInfo::terminal`).
+    fn terminal_changed(&self, _run: &RunInfo) {}
+
+    /// A run closed while still in progress has finished ending (its process tree stopped), or a regular terminal's
+    /// shell exited, which closes it.
     fn closed(&self, _run: &RunInfo) {}
 }
 
@@ -162,6 +178,8 @@ pub struct StartOptions {
     pub elevated: bool,
     /// Snapshot of whether the run closes without confirmation while running.
     pub ongoing: bool,
+    /// Set for a regular terminal: the shell its program is.
+    pub shell: Option<Arc<shell::Shell>>,
 }
 
 /// Milliseconds since 1970 (UTC).

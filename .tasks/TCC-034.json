@@ -1,0 +1,41 @@
+{
+  "schema_version": 1,
+  "id": "TCC-034",
+  "aliases": [],
+  "title": "App opens in tray (no window) even when launched directly",
+  "description": "## Expected\n\nOnly start in tray from autostart, normal start shows the window.\n",
+  "type": "bug",
+  "status": "done",
+  "priority": 5,
+  "labels": [
+    "agent-ready",
+    "quick-win"
+  ],
+  "order": 2000.0,
+  "parent": null,
+  "blocked_by": [],
+  "comments": [
+    {
+      "id": "22fc9082-cc5b-4dea-8469-2aa10c943c08",
+      "author": "Claude",
+      "author_type": "agent",
+      "body": "## Design Decisions (2026-12-27)\n\n**Current state**: Since 0.1.24, `reveal_main_window` and the 3-second fallback (`src-tauri/src/lib.rs`) call the updater plugin's `restore_window_after_update` and ignore its result. On a normal start it returns `Ok(false)`, meaning the caller must show the window, so nothing ever does.\n\n**Assumed, not discussed**: A normal start shows and focuses the window. Start with Windows (`--in-tray`) stays in the tray, and a silent update still restores the window without taking focus.\n\n**Effort (`s`)**: One shared helper for the two callers.",
+      "created_at": "2026-12-27T13:02:13Z",
+      "updated_at": "2026-12-27T13:02:13Z"
+    },
+    {
+      "id": "d9c7b55f-cd3c-42cf-8c73-cf139a7391c0",
+      "author": "Claude",
+      "author_type": "agent",
+      "body": "Fixed in 0.1.26. `show_started_window` (`src-tauri/src/lib.rs`) now shows and focuses the window when `restore_window_after_update` returns false; `reveal_main_window` and the 3-second fallback both use it.\n\nReproduced first: the 0.1.25 development build stayed hidden. After the fix, in the development build:\n- Normal start: visible, and focused when started from `Dev.cmd`.\n- `--in-tray`: hidden. `--fuzen-updated=hidden`: hidden.\n- `--fuzen-updated=background`: visible without focus in 5 of 6 readings. One reading, 6 s after a start, said hidden; repeating the same sequence did not reproduce it and the cause is unknown.\n\nFormatting, Clippy, Rust tests (290 passed, 1 ignored), tsc, ESLint and Vitest (92 passed) are clean. Run as separate commands rather than through `Check.cmd`.",
+      "created_at": "2026-12-27T13:08:29Z",
+      "updated_at": "2026-12-27T13:08:29Z"
+    }
+  ],
+  "effort": "s",
+  "template": "bug",
+  "changelog_entry": "**Window on Launch** - Opening Shirei shows its window again instead of starting hidden in the tray; Start with Windows still starts in the tray.",
+  "created_at": "2026-12-27T10:39:54Z",
+  "updated_at": "2026-12-27T13:08:29Z",
+  "closed_at": "2026-12-27T13:08:29Z"
+}

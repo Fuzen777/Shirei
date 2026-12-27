@@ -25,6 +25,7 @@
 
 ### Fixed
 
+- **TCC-034** - **Window on Launch** - Opening Shirei shows its window again instead of starting hidden in the tray; Start with Windows still starts in the tray.
 - **TCC-021** - Poll Instead of Fixed 1s Sleep in stop_ends_the_run_and_everything_it_started *(internal)*
 
 ### Task

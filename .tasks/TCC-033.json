@@ -1,0 +1,41 @@
+{
+  "schema_version": 1,
+  "id": "TCC-033",
+  "aliases": [],
+  "title": "Global Search Bar With Its Own Shortcut",
+  "description": "## Goal\n\n## Behavior\n\n## Out of Scope\n\n## Notes\n\nAlso consider making keybind assignment a Fuzen-Kit component since that’s something we want in multiple apps.\n",
+  "type": "feature",
+  "status": "done",
+  "priority": 5,
+  "labels": [
+    "agent-ready"
+  ],
+  "order": 1000.0,
+  "parent": null,
+  "blocked_by": [],
+  "comments": [
+    {
+      "id": "5b40ffea-b0c9-4bc5-b15d-fd3174e15500",
+      "author": "Claude",
+      "author_type": "agent",
+      "body": "## Design Decisions (2026-12-27)\n\n1. **Shortcut**: A second global shortcut, unassigned by default, opens a small search bar over any app. The existing shortcut that shows the full window stays as it is.\n2. **Layout**: Option A of the Fuzen-Design lab `shirei/global-search-bar`: the field with recent scripts under it, results as you type.\n3. **Enter**: Runs the script without opening Shirei, with a notification when it starts and another when it ends. Shift+Enter runs it and opens Shirei on its terminal.\n4. **Shortcut picker**: Reuse Shirei's `ShortcutField`; moving it to Fuzen-Kit is a separate APPS task.\n\n**Current state**: `background.shortcut` is one optional shortcut handled by `background::on_shortcut`. Runs, entries and search (`src/search.ts`) already exist; the app has one main window plus the notification overlay.\n\n**Assumed, not discussed** (offered as defaults and accepted):\n- Scripts that ask before running need a second Enter in the bar.\n- Escape, clicking elsewhere or pressing the shortcut again closes it.\n- It opens on the screen the pointer is on.\n- Its shortcut is set in Settings → Background.\n- Clicking either notification opens Shirei on that run. The start notification is only for runs from the bar.\n\n**Effort (`l`)**: A second window, a second shortcut, and starting runs from outside the main window.",
+      "created_at": "2026-12-27T13:02:13Z",
+      "updated_at": "2026-12-27T13:02:13Z"
+    },
+    {
+      "id": "15fe9dfc-db2d-4769-9679-6624943141ae",
+      "author": "Claude",
+      "author_type": "agent",
+      "body": "Built in 0.1.27 as decided: `search_bar.rs` (window and `run_from_search_bar`), `SearchBar.tsx`, `searchBar.ts`, and `ShortcutTarget` in the core.\n\nMinor calls made while building:\n- With Settings → Runs on Ask or Focus Existing, Enter on a script already in progress doesn't start it again; the notification says Already Running.\n- The two shortcuts can't have the same keys (`UsedHere`).\n- A click on a row runs it, as Enter does. A Detached script gets no end notification, since nothing tells the app when it ends.\n- A script that can't start brings the bar back with the reason.\n\nChecked in the development build with throwaway scripts: the shortcut opens and closes the bar with the focus in its field; start and end notifications (success and exit code 3); Already Running; second Enter on a script that asks; Shift+Enter opens its tab; a reused tab shows the new output; Escape, and another window coming forward, close it; the error for a script that can't start; Settings, in light; the bar, in dark and light.\n\nNot checked at the time of the commit: clicking the start notification (same target and handler as the existing end notification), an elevated script, a second monitor, and Windows Native notifications.\n\nFormatting, Clippy, Rust tests (294 passed, 1 ignored), tsc, ESLint, Vitest (97 passed) and the UI build are clean.\n\nFollow-ups filed: APPS-042 (shared shortcut picker).",
+      "created_at": "2026-12-27T13:22:28Z",
+      "updated_at": "2026-12-27T13:22:28Z"
+    }
+  ],
+  "effort": "l",
+  "template": "feature",
+  "changelog_entry": "**Search Bar Anywhere** - Pick a Search Bar Shortcut in Settings → Background to open a small search bar over any app: Enter runs a script without opening Shirei and notifies you when it starts and ends, Shift+Enter also opens its terminal.",
+  "changelog_icon": "search",
+  "created_at": "2026-12-27T10:38:30Z",
+  "updated_at": "2026-12-27T13:22:28Z",
+  "closed_at": "2026-12-27T13:22:28Z"
+}

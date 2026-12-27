@@ -8,6 +8,7 @@ mod icons;
 mod library;
 mod registry;
 mod runs;
+mod search_bar;
 mod shell;
 mod tray;
 mod virtual_folders;
@@ -427,12 +428,15 @@ pub fn run() {
         .plugin(
             tauri_plugin_window_state::Builder::new()
                 .with_state_flags(StateFlags::SIZE | StateFlags::POSITION | StateFlags::MAXIMIZED)
-                .with_denylist(&[tauri_plugin_fuzen_notifications::OVERLAY_LABEL])
+                .with_denylist(&[
+                    tauri_plugin_fuzen_notifications::OVERLAY_LABEL,
+                    search_bar::LABEL,
+                ])
                 .build(),
         )
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
-        // The shortcut that shows the window, registered once the settings are read (background::start).
+        // The shortcuts that show the window and the search bar, registered once the settings are read (background::start).
         .plugin(
             tauri_plugin_global_shortcut::Builder::new()
                 .with_handler(background::on_shortcut)
@@ -576,6 +580,12 @@ pub fn run() {
             Ok(())
         })
         .on_window_event(|window, event| {
+            if window.label() == search_bar::LABEL {
+                if let WindowEvent::Focused(false) = event {
+                    search_bar::on_focus_lost(window.app_handle());
+                }
+                return;
+            }
             if window.label() != "main" {
                 return;
             }
@@ -658,6 +668,9 @@ pub fn run() {
             background::background_options,
             background::save_background_options,
             background::change_shortcut,
+            search_bar::hide_search_bar,
+            search_bar::resize_search_bar,
+            search_bar::run_from_search_bar,
             background::notification_options,
             background::save_notification_options,
             background::send_test_notification,

@@ -279,12 +279,56 @@ pub struct BackgroundSettings {
     /// The keys that show and hide the window from any app. None until the user picks some: there is no default, as
     /// the usual Ctrl+Alt chords are AltGr on Fuzen's layout.
     pub shortcut: Option<Shortcut>,
+    /// The keys that open the search bar over any app. None until the user picks some.
+    pub search_shortcut: Option<Shortcut>,
     /// Whether Windows starts the app, in the tray, at sign-in. Release builds only.
     pub start_with_windows: bool,
     /// Whether the first run's steps (the shortcut, then Start with Windows) were done or skipped.
     pub setup_done: bool,
     /// What the list shows when the app starts, not when the window comes back from the tray.
     pub start_tab: StartTab,
+}
+
+/// Which of the two global shortcuts: the window's or the search bar's.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub enum ShortcutTarget {
+    Window,
+    SearchBar,
+}
+
+impl BackgroundSettings {
+    pub fn shortcut_of(&self, target: ShortcutTarget) -> Option<Shortcut> {
+        match target {
+            ShortcutTarget::Window => self.shortcut,
+            ShortcutTarget::SearchBar => self.search_shortcut,
+        }
+    }
+
+    pub fn set_shortcut(&mut self, target: ShortcutTarget, shortcut: Option<Shortcut>) {
+        match target {
+            ShortcutTarget::Window => self.shortcut = shortcut,
+            ShortcutTarget::SearchBar => self.search_shortcut = shortcut,
+        }
+    }
+
+    /// Whether `shortcut` can be `target`'s: keys Windows can be asked for, which the other one doesn't have.
+    pub fn check_shortcut(
+        &self,
+        target: ShortcutTarget,
+        shortcut: Shortcut,
+    ) -> Result<(), ShortcutError> {
+        shortcut.check()?;
+        let other = match target {
+            ShortcutTarget::Window => ShortcutTarget::SearchBar,
+            ShortcutTarget::SearchBar => ShortcutTarget::Window,
+        };
+        if self.shortcut_of(other) == Some(shortcut) {
+            return Err(ShortcutError::UsedHere);
+        }
+        Ok(())
+    }
 }
 
 /// A global shortcut: modifiers and one key, by its Windows virtual key code.
@@ -341,6 +385,9 @@ pub enum ShortcutError {
     /// Windows refused it: another app holds it.
     #[error("another app holds the shortcut")]
     Taken,
+    /// The app's other shortcut has the same keys.
+    #[error("the app's other shortcut has these keys")]
+    UsedHere,
     #[error("{detail}")]
     NotSaved { detail: String },
 }
@@ -444,6 +491,35 @@ mod tests {
             win,
             key_code,
         }
+    }
+
+    #[test]
+    fn the_two_shortcuts_cannot_have_the_same_keys() {
+        let keys = shortcut(true, false, true, false, b'K');
+        let mut settings = BackgroundSettings::default();
+        settings.set_shortcut(ShortcutTarget::Window, Some(keys));
+        assert_eq!(settings.shortcut, Some(keys));
+        assert_eq!(
+            settings.check_shortcut(ShortcutTarget::SearchBar, keys),
+            Err(ShortcutError::UsedHere)
+        );
+        // Its own keys again are fine, and so are others.
+        assert_eq!(
+            settings.check_shortcut(ShortcutTarget::Window, keys),
+            Ok(())
+        );
+        let others = shortcut(true, false, false, false, b'K');
+        assert_eq!(
+            settings.check_shortcut(ShortcutTarget::SearchBar, others),
+            Ok(())
+        );
+        assert_eq!(
+            settings.check_shortcut(
+                ShortcutTarget::SearchBar,
+                shortcut(true, true, false, false, b'K')
+            ),
+            Err(ShortcutError::AltGr)
+        );
     }
 
     #[test]

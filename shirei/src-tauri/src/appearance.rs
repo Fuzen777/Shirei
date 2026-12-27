@@ -405,8 +405,9 @@ pub fn save_appearance_options(
     }
     if let Some(overlay) = app.get_webview_window(tauri_plugin_fuzen_notifications::OVERLAY_LABEL) {
         let _ = apply_theme(&overlay, options.theme);
-        let _ = overlay.emit(APPEARANCE_CHANGED_EVENT, &options);
     }
+    // For the app's other windows, the overlay and the search bar.
+    let _ = app.emit(APPEARANCE_CHANGED_EVENT, &options);
     Ok(options)
 }
 

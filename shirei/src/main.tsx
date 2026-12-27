@@ -5,6 +5,7 @@ import { attachTooltipHost, registerChangelogIcons } from "@fuzen/ui/core"
 import { ToastOverlay } from "@fuzen/ui/tauri/react"
 import changelogIcons from "virtual:fuzen-changelog-icons"
 import { App } from "./App"
+import { SearchBar } from "./components/SearchBar"
 import { NotificationProvider } from "./components/NotificationProvider"
 import {
   appearanceOptions,
@@ -22,15 +23,31 @@ import { configureTerminals } from "./terminals"
 import { applyAppearance, applySystemTheme } from "./theme"
 import "./index.css"
 
-const isToastOverlay = new URLSearchParams(window.location.search).get("window") === "fuzen-toasts"
+/** Which of the app's windows this page is in; none for the main one. */
+const windowName = new URLSearchParams(window.location.search).get("window")
 
-if (isToastOverlay) {
-  document.documentElement.dataset.window = "fuzen-toasts"
+/** Gives one of the app's small windows the saved appearance, and keeps it current. */
+async function styleSmallWindow(name: string) {
+  document.documentElement.dataset.window = name
   const [appInfo, appearance] = await Promise.all([getAppInfo(), appearanceOptions()])
   applySystemTheme(appInfo.systemTheme)
   applyAppearance(appearance, appInfo)
   void onSystemThemeChanged(applySystemTheme)
   void onAppearanceChanged((next) => applyAppearance(next, appInfo))
+}
+
+if (windowName === "search-bar") {
+  await styleSmallWindow(windowName)
+  limitPageMenu()
+  createRoot(document.getElementById("root")!).render(
+    <StrictMode>
+      <QueryClientProvider client={new QueryClient()}>
+        <SearchBar />
+      </QueryClientProvider>
+    </StrictMode>,
+  )
+} else if (windowName === "fuzen-toasts") {
+  await styleSmallWindow(windowName)
   attachTooltipHost()
 
   createRoot(document.getElementById("root")!).render(

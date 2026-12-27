@@ -102,6 +102,8 @@ export function describeShortcutError(error: unknown): ErrorDescription {
       return { message: messages.altGr }
     case "taken":
       return { message: messages.taken }
+    case "usedHere":
+      return { message: messages.usedHere }
     case "notSaved":
       return { message: messages.notSaved, detail: error.detail }
   }

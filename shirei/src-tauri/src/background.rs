@@ -1,10 +1,11 @@
-//! The app in the background: the global shortcut that shows and hides the window, starting with Windows (in the
+//! The app in the background: the global shortcuts that show and hide the window and the search bar, starting with Windows (in the
 //! tray), and the notification when a run ends while the window is away. Settings → Background sets them.
 
 use shirei_core::background::{
-    BackgroundSettings, RunEnding, Shortcut, ShortcutError, ShortcutKey, disable_autostart,
-    enable_autostart, format_duration,
+    BackgroundSettings, RunEnding, Shortcut, ShortcutError, ShortcutKey, ShortcutTarget,
+    disable_autostart, enable_autostart, format_duration,
 };
+use shirei_core::launch::RunStart;
 use shirei_core::runner::RunId;
 use shirei_core::settings::{DesktopNotificationMode, NotificationCorner, NotificationSettings};
 use tauri::{AppHandle, Emitter, Manager, State};
@@ -19,6 +20,7 @@ use tauri_plugin_notification::NotificationExt;
 
 use crate::focus_main_window;
 use crate::library::Library;
+use crate::search_bar;
 
 /// Sent when the shortcut shows the window: the UI focuses its search field and selects its text.
 const FOCUS_SEARCH_EVENT: &str = "focus-search";
@@ -76,19 +78,27 @@ mod text {
             None => format!("Failed after {duration}"),
         }
     }
+
+    pub const STARTED: &str = "Started";
+    pub const ALREADY_RUNNING: &str = "Already Running";
+    pub const STARTED_DETACHED: &str = "Started in the background";
+    pub const STARTED_IN_WINDOW: &str = "Started in an administrator's window";
 }
 
 /// Whether Windows started the app at sign-in: its window then waits in the tray.
 pub struct StartedInTray(pub bool);
 
-/// Sets up what runs in the background once the settings are read: the shortcut if one is picked, and Start with
+/// Sets up what runs in the background once the settings are read: the shortcuts picked, and Start with
 /// Windows' entry, written again so it follows the app if it moved.
 pub fn start(app: &AppHandle, settings: &BackgroundSettings) {
-    if let Some(shortcut) = settings.shortcut
-        && let Some(keys) = keys(shortcut)
-    {
-        // Another app may have taken the keys since they were picked; Settings says so when they're picked again.
-        let _ = app.global_shortcut().register(keys);
+    for shortcut in [settings.shortcut, settings.search_shortcut] {
+        if let Some(keys) = shortcut.and_then(keys) {
+            // Another app may have taken the keys since they were picked; Settings says so when they're picked again.
+            let _ = app.global_shortcut().register(keys);
+        }
+    }
+    if settings.search_shortcut.is_some() {
+        search_bar::prepare(app, true);
     }
     if settings.start_with_windows
         && !cfg!(debug_assertions)
@@ -210,17 +220,19 @@ pub fn save_background_options(
         .map_err(|error| error.to_string())
 }
 
-/// Swaps the shortcut for another, or for none. When Windows won't give the new keys (another app has them), the old
+/// Swaps the window's or the search bar's shortcut for another, or for none. When Windows won't give the new keys (another app has them), the old
 /// shortcut stays.
 #[tauri::command]
 pub fn change_shortcut(
     app: AppHandle,
     library: State<'_, Library>,
+    target: ShortcutTarget,
     shortcut: Option<Shortcut>,
 ) -> Result<BackgroundSettings, ShortcutError> {
-    let previous = library.settings.get().background.shortcut;
+    let background = library.settings.get().background;
+    let previous = background.shortcut_of(target);
     if let Some(shortcut) = shortcut {
-        shortcut.check()?;
+        background.check_shortcut(target, shortcut)?;
     }
     if previous != shortcut {
         let shortcuts = app.global_shortcut();
@@ -237,20 +249,33 @@ pub fn change_shortcut(
             return Err(ShortcutError::Taken);
         }
     }
-    library
+    let saved = library
         .settings
         .update(|settings| {
-            settings.background.shortcut = shortcut;
+            settings.background.set_shortcut(target, shortcut);
             settings.background.clone()
         })
         .map_err(|error| ShortcutError::NotSaved {
             detail: error.to_string(),
-        })
+        })?;
+    if target == ShortcutTarget::SearchBar {
+        search_bar::prepare(&app, shortcut.is_some());
+    }
+    Ok(saved)
 }
 
-/// The global shortcut plugin's handler: the window in front hides; otherwise it comes forward with its search focused.
-pub fn on_shortcut(app: &AppHandle, _keys: &Keys, event: ShortcutEvent) {
+/// The global shortcut plugin's handler. The search bar's opens and closes it. The window's hides it when it's in
+/// front; otherwise it comes forward with its search focused.
+pub fn on_shortcut(app: &AppHandle, pressed: &Keys, event: ShortcutEvent) {
     if event.state != ShortcutState::Pressed {
+        return;
+    }
+    let search_keys = app
+        .try_state::<Library>()
+        .and_then(|library| library.settings.get().background.search_shortcut)
+        .and_then(keys);
+    if search_keys.as_ref() == Some(pressed) {
+        search_bar::toggle(app);
         return;
     }
     if window_in_front(app) {
@@ -297,8 +322,38 @@ pub fn run_ended(app: &AppHandle, run_id: Option<RunId>, title: &str, ending: Op
     if !enabled {
         return;
     }
-    let target_id = run_id.map(|id| format!("run:{}", id.0));
+    let target_id = run_id.map(run_target);
     dispatch_desktop_notification(app, settings.desktop_mode, tone, title, body, target_id);
+}
+
+/// The search bar started a run without opening the window: a notification says so, or that it was running already.
+/// Nothing for a declined administrator prompt.
+pub fn run_started(app: &AppHandle, title: &str, started: &RunStart, already_running: bool) {
+    let (body, run_id) = match started {
+        RunStart::Tab { run, .. } if already_running => (text::ALREADY_RUNNING, Some(run.id)),
+        RunStart::Tab { run, .. } => (text::STARTED, Some(run.id)),
+        RunStart::Detached => (text::STARTED_DETACHED, None),
+        RunStart::Window => (text::STARTED_IN_WINDOW, None),
+        RunStart::Cancelled => return,
+    };
+    let mode = app
+        .try_state::<Library>()
+        .map(|library| library.settings.get().notifications.desktop_mode)
+        .unwrap_or_default();
+    let target_id = run_id.map(run_target);
+    dispatch_desktop_notification(
+        app,
+        mode,
+        NotificationTone::Info,
+        title,
+        body.to_owned(),
+        target_id,
+    );
+}
+
+/// What a click on a run's notification opens: its tab.
+fn run_target(run: RunId) -> String {
+    format!("run:{}", run.0)
 }
 
 fn dispatch_desktop_notification(

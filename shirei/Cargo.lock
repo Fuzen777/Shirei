@@ -4040,7 +4040,7 @@ checksum = "dc6fe69c597f9c37bfeeeeeb33da3530379845f10be461a66d16d03eca2ded77"
 
 [[package]]
 name = "shirei"
-version = "0.1.26"
+version = "0.1.27"
 dependencies = [
  "fuzen-launch",
  "serde_json",
@@ -4062,7 +4062,7 @@ dependencies = [
 
 [[package]]
 name = "shirei-core"
-version = "0.1.26"
+version = "0.1.27"
 dependencies = [
  "dirs",
  "encoding_rs",

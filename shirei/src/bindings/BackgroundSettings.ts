@@ -12,6 +12,10 @@ export type BackgroundSettings = {
  */
 shortcut: Shortcut | null, 
 /**
+ * The keys that open the search bar over any app. None until the user picks some.
+ */
+searchShortcut: Shortcut | null, 
+/**
  * Whether Windows starts the app, in the tray, at sign-in. Release builds only.
  */
 startWithWindows: boolean, 

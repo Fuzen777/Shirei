@@ -2,6 +2,7 @@ import { useState } from "react"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import type { BackgroundSettings } from "./bindings/BackgroundSettings"
 import type { Shortcut } from "./bindings/Shortcut"
+import type { ShortcutTarget } from "./bindings/ShortcutTarget"
 import { backgroundOptions, changeShortcut, queryKeys, saveBackgroundOptions } from "./api"
 import { describeShortcutError, describeUnexpected, type ErrorDescription } from "./errors"
 import { strings } from "./strings"
@@ -15,21 +16,28 @@ export function useBackground() {
   const queryClient = useQueryClient()
   const options = useQuery({ queryKey: queryKeys.background, queryFn: backgroundOptions }).data
   const [error, setError] = useState<ErrorDescription | null>(null)
+  /** Why the search bar's last keys were refused, which its own field shows. */
+  const [searchError, setSearchError] = useState<ErrorDescription | null>(null)
 
   const saved = (settings: BackgroundSettings) => {
     setError(null)
+    setSearchError(null)
     queryClient.setQueryData(queryKeys.background, settings)
   }
 
-  const setShortcut = async (shortcut: Shortcut | null): Promise<boolean> => {
+  const swapShortcut = async (target: ShortcutTarget, shortcut: Shortcut | null): Promise<boolean> => {
     try {
-      saved(await changeShortcut(shortcut))
+      saved(await changeShortcut(target, shortcut))
       return true
     } catch (failure) {
-      setError(describeShortcutError(failure))
+      const refused = describeShortcutError(failure)
+      if (target === "window") setError(refused)
+      else setSearchError(refused)
       return false
     }
   }
+  const setShortcut = (shortcut: Shortcut | null) => swapShortcut("window", shortcut)
+  const setSearchShortcut = (shortcut: Shortcut | null) => swapShortcut("searchBar", shortcut)
 
   const save = async (changes: Partial<Pick<BackgroundSettings, "startWithWindows" | "setupDone" | "startTab">>) => {
     if (!options) return
@@ -40,5 +48,5 @@ export function useBackground() {
     }
   }
 
-  return { options, error, clearError: () => setError(null), setShortcut, save }
+  return { options, error, searchError, clearError: () => setError(null), setShortcut, setSearchShortcut, save }
 }

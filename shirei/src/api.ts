@@ -35,6 +35,7 @@ import type { RunRequest } from "./bindings/RunRequest"
 import type { RunStart } from "./bindings/RunStart"
 import type { RunsSettings } from "./bindings/RunsSettings"
 import type { Shortcut } from "./bindings/Shortcut"
+import type { ShortcutTarget } from "./bindings/ShortcutTarget"
 import type { SourceSetting } from "./bindings/SourceSetting"
 import type { UpdateMode } from "./bindings/UpdateMode"
 import type { VirtualFolderDraft } from "./bindings/VirtualFolderDraft"
@@ -470,21 +471,54 @@ export function onShowRun(handler: (run: RunId) => void): Promise<UnlistenFn> {
 
 /** Settings → Background: the shortcut, Start with Windows, the start tab, and whether the first run's steps are done. */
 export function backgroundOptions(): Promise<BackgroundSettings> {
-  if (!isTauri()) return Promise.resolve({ shortcut: null, startWithWindows: false, setupDone: true, startTab: { kind: "all" } })
+  if (!isTauri()) return Promise.resolve({ shortcut: null, searchShortcut: null, startWithWindows: false, setupDone: true, startTab: { kind: "all" } })
   return invoke<BackgroundSettings>("background_options")
 }
 
-/** Saves Start with Windows (release builds only), the start tab and whether the first run's steps are done; the shortcut is
+/** Saves Start with Windows (release builds only), the start tab and whether the first run's steps are done; the shortcuts are
  * `changeShortcut`'s. Gives the settings as saved. */
 export function saveBackgroundOptions(options: BackgroundSettings): Promise<BackgroundSettings> {
   if (!isTauri()) return Promise.resolve(options)
   return invoke<BackgroundSettings>("save_background_options", { options })
 }
 
-/** Registers another shortcut, or none. Fails with a `ShortcutError`, keeping the old one. */
-export function changeShortcut(shortcut: Shortcut | null): Promise<BackgroundSettings> {
+/** Registers another shortcut for the window or the search bar, or none. Fails with a `ShortcutError`, keeping the old one. */
+export function changeShortcut(target: ShortcutTarget, shortcut: Shortcut | null): Promise<BackgroundSettings> {
   if (!isTauri()) return Promise.reject(new Error(strings.errors.needsApp))
-  return invoke<BackgroundSettings>("change_shortcut", { shortcut })
+  return invoke<BackgroundSettings>("change_shortcut", { target, shortcut })
+}
+
+const SEARCH_BAR_SHOWN_EVENT = "search-bar-shown"
+const SEARCH_BAR_RAN_EVENT = "search-bar-ran"
+
+/** In the search bar: calls `handler` when it opens (true) and once it's gone (false). */
+export function onSearchBarShown(handler: (shown: boolean) => void): Promise<UnlistenFn> {
+  if (!isTauri()) return Promise.resolve(() => {})
+  return listen<boolean>(SEARCH_BAR_SHOWN_EVENT, (event) => handler(event.payload))
+}
+
+export async function hideSearchBar(): Promise<void> {
+  if (!isTauri()) return
+  await invoke("hide_search_bar")
+}
+
+/** Gives the search bar's window the height its page needs. */
+export async function resizeSearchBar(height: number): Promise<void> {
+  if (!isTauri()) return
+  await invoke("resize_search_bar", { height })
+}
+
+/** Runs an entry from the search bar, which closes: a notification says it started, or, with `open`, Shirei shows its
+ * tab. Fails with an `EntryError`, the bar still open. */
+export async function runFromSearchBar(request: RunRequest, open: boolean): Promise<void> {
+  if (!isTauri()) throw new Error(strings.errors.needsApp)
+  await invoke("run_from_search_bar", { request, open })
+}
+
+/** Calls `handler` once the search bar ran an entry, with the run whose tab it used again, if any. */
+export function onSearchBarRan(handler: (reusedRun: RunId | null) => void): Promise<UnlistenFn> {
+  if (!isTauri()) return Promise.resolve(() => {})
+  return listen<RunId | null>(SEARCH_BAR_RAN_EVENT, (event) => handler(event.payload))
 }
 
 /** Settings → About: What's New dialog state. */

@@ -3,4 +3,4 @@
 /**
  * Why a shortcut can't be used. The UI words each kind.
  */
-export type ShortcutError = { "kind": "unsupportedKey" } | { "kind": "needsModifier" } | { "kind": "altGr" } | { "kind": "taken" } | { "kind": "notSaved", detail: string, };
+export type ShortcutError = { "kind": "unsupportedKey" } | { "kind": "needsModifier" } | { "kind": "altGr" } | { "kind": "taken" } | { "kind": "usedHere" } | { "kind": "notSaved", detail: string, };

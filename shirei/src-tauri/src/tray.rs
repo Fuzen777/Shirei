@@ -16,8 +16,8 @@ const QUIT_ID: &str = "quit";
 /// A run's item: this prefix, then its id.
 const RUN_ID_PREFIX: &str = "run:";
 
-/// Sent with a run's id when its tray item is picked: the UI shows its tab.
-const SHOW_RUN_EVENT: &str = "show-run";
+/// Sent with a run's id when its tray item is picked, or the search bar opens it: the UI shows its tab.
+pub const SHOW_RUN_EVENT: &str = "show-run";
 
 /// The tray's and the Quit question's text. The UI's lives in `src/strings.ts`; these are drawn by Windows, so they
 /// live here.

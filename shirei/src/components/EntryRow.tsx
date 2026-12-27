@@ -49,8 +49,6 @@ export function EntryRow({
   onToggleFavorite,
   onContextMenu,
 }: EntryRowProps) {
-  const place = entryPlace(entry)
-  const prefix = place.length > 0 ? place.join(strings.places.separator) + strings.places.separator : ""
   return (
     <li
       id={id}
@@ -73,21 +71,7 @@ export function EntryRow({
         tooltip={providerLabel(entry.provider)}
         className={entry.hidden ? "opacity-50" : undefined}
       />
-      <div className={classes("min-w-0 flex-1", entry.hidden && "opacity-50")}>
-        <Tooltip label={prefix + entry.name} onlyWhenTruncated className="flex max-w-full min-w-0">
-          <p className="truncate text-sm">
-            <span className="text-fg-secondary">{prefix}</span>
-            <span className="text-fg">{entry.name}</span>
-          </p>
-        </Tooltip>
-        {/* Kept when empty, so every row is the same height. The full description, when there's more of it. */}
-        <Tooltip
-          label={entry.description !== entry.summary ? entry.description : ""}
-          className="flex max-w-full min-w-0"
-        >
-          <p className="min-h-4 truncate text-xs text-fg-muted">{entry.summary}</p>
-        </Tooltip>
-      </div>
+      <EntryText entry={entry} />
       {entry.registryStatus !== null && <RegistryStatusBadge status={entry.registryStatus} />}
       <LastRun entry={entry} now={now} />
       <IconButton
@@ -137,7 +121,31 @@ export function EntryRow({
 
 
 /** How the entry's latest run went and when, or nothing when it never ran. */
-function LastRun({ entry, now }: { entry: Entry; now: number }) {
+/** Where an entry sits then its name, and its summary under it, each cut short to one line. */
+export function EntryText({ entry }: { entry: Entry }) {
+  const place = entryPlace(entry)
+  const prefix = place.length > 0 ? place.join(strings.places.separator) + strings.places.separator : ""
+  return (
+    <div className={classes("min-w-0 flex-1", entry.hidden && "opacity-50")}>
+      <Tooltip label={prefix + entry.name} onlyWhenTruncated className="flex max-w-full min-w-0">
+        <p className="truncate text-sm">
+          <span className="text-fg-secondary">{prefix}</span>
+          <span className="text-fg">{entry.name}</span>
+        </p>
+      </Tooltip>
+      {/* Kept when empty, so every row is the same height. The full description, when there's more of it. */}
+      <Tooltip
+        label={entry.description !== entry.summary ? entry.description : ""}
+        className="flex max-w-full min-w-0"
+      >
+        <p className="min-h-4 truncate text-xs text-fg-muted">{entry.summary}</p>
+      </Tooltip>
+    </div>
+  )
+}
+
+/** How and when an entry last ran; nothing for one that never did. */
+export function LastRun({ entry, now }: { entry: Entry; now: number }) {
   const run = entry.lastRun
   if (!run) return null
   const status = runStatus(run.outcome, run.exitCode)

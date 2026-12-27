@@ -11,7 +11,7 @@ use crate::registry::Registry;
 use crate::runs::Runs;
 use crate::shell;
 
-fn launcher<'a>(library: &'a Library, runs: &'a Runs, registry: &'a Registry) -> Launcher<'a> {
+pub fn launcher<'a>(library: &'a Library, runs: &'a Runs, registry: &'a Registry) -> Launcher<'a> {
     Launcher {
         settings: &library.settings,
         index: &library.index,

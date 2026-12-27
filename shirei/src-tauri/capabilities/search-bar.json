@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "search-bar",
+  "description": "Lets the search bar's webview hear the app's events. It calls only the app's own commands.",
+  "windows": ["search-bar"],
+  "permissions": ["core:default"]
+}

@@ -7,6 +7,7 @@ import {
   onRegistryChanged,
   onRunChanged,
   onRunClosed,
+  onSearchBarRan,
   queryKeys,
   restartRun,
   runCommandLine,
@@ -78,9 +79,21 @@ export function useRuns() {
     // window ends with no `run-changed`.
     const listeningToRegistry = onRegistryChanged(refreshEntries)
     const listeningToWindows = onElevatedRunEnded(refreshEntries)
+    // The search bar runs entries without this window: a tab it used again needs its terminal attached again, and a run
+    // with no tab ends with no `run-changed`.
+    const listeningToSearchBar = onSearchBarRan((reusedRun) => {
+      if (reusedRun !== null) reattachTerminal(reusedRun)
+      refreshEntries()
+    })
     return () => {
       current = false
-      for (const unlistening of [listening, listeningToClosed, listeningToRegistry, listeningToWindows]) {
+      for (const unlistening of [
+        listening,
+        listeningToClosed,
+        listeningToRegistry,
+        listeningToWindows,
+        listeningToSearchBar,
+      ]) {
         void unlistening.then((unlisten) => unlisten())
       }
     }

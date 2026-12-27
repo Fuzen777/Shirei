@@ -179,6 +179,8 @@ export const strings = {
     title: "Background",
     shortcut: "Shortcut",
     shortcutHint: "Shows the window from any app, with the search ready; pressed again, it hides it.",
+    searchShortcut: "Search Bar Shortcut",
+    searchShortcutHint: "Opens a small search bar over any app, to find a script and run it without opening Shirei.",
     /** The shortcut field while it waits for keys. */
     pressKeys: "Press the Keys",
     /** The shortcut field with no shortcut. */
@@ -208,8 +210,24 @@ export const strings = {
       needsModifier: "Hold Ctrl, Alt or Win with that key, or it would stop typing it everywhere.",
       altGr: "Ctrl+Alt is AltGr on your layout. Pick another chord.",
       taken: "Another app already uses that shortcut. The previous one still works.",
+      usedHere: "Shirei's other shortcut already uses those keys. Pick another chord.",
       notSaved: "Couldn't save the shortcut.",
     },
+  },
+  /** The search bar that opens over any app. */
+  searchBar: {
+    placeholder: "Search Scripts",
+    /** The list, as screen readers name it. */
+    results: "Scripts",
+    recent: "Recent",
+    nothingRecent: "Type to find a script. The ones you run show here.",
+    noMatches: "No script matches this search.",
+    /** On the row of a script that asks before it runs, once Enter was pressed. */
+    confirm: "Press Again to Run",
+    keys: { enter: "Enter", shift: "Shift", escape: "Esc" },
+    run: "Run",
+    runAndOpen: "Run and Open Shirei",
+    close: "Close",
   },
   /** The steps after the first folder is added. */
   setup: {

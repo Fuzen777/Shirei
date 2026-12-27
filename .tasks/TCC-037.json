@@ -1,0 +1,59 @@
+{
+  "schema_version": 1,
+  "id": "TCC-037",
+  "aliases": [],
+  "title": "Regular PowerShell Terminals in the Bottom Panel",
+  "description": "## Goal\n\nAllow opening a regular terminal (without a script) where commands can be ran. First evaluate how doable that is, and then what Shirei could bring to the table over stock pwsh.\n\n## Behavior\n\n## Out of Scope\n",
+  "type": "feature",
+  "status": "review",
+  "priority": 5,
+  "labels": [
+    "agent-ready"
+  ],
+  "order": 2000.0,
+  "parent": null,
+  "blocked_by": [],
+  "related": [
+    "TCC-035",
+    "TCC-038",
+    "TCC-039",
+    "TCC-040",
+    "TCC-041"
+  ],
+  "comments": [
+    {
+      "id": "daab31cf-be9a-4f59-91f2-967569eb900a",
+      "author": "Claude Opus 5.6",
+      "author_type": "agent",
+      "body": "## Design Decisions (2026-12-27 — Partial)\n\nAnswered by Fuzen on a Yes/No page.\n\n**First version**\n\n1. **Place**: terminals are tabs in the bottom panel, beside script runs.\n2. **Sidebar list**: open terminals are also listed right below the Library group, shown only while a regular (non-script) terminal exists. Left-click focuses one, middle-click closes it.\n3. **Open Terminal Here**: right-click a project, folder or script to open a terminal in that folder.\n4. **Insert into Terminal**: right-click a script to type its command at the prompt without running it.\n5. **Save as Command**: the last command typed becomes a custom command.\n6. **Needs Input** applies to terminals (TCC-035's detection). An idle prompt never counts as waiting.\n7. **Tab title**: the current folder, or the command while one runs.\n8. **Starting folder of a new terminal**: the active terminal's folder, then the project selected in the sidebar, then the home folder.\n9. **Clean environment**: Shirei's own variables don't reach the shell.\n10. **Long commands**: a notification when one ends while Shirei is in the background.\n11. **Commands as blocks**: jump between commands, copy one command's output, see which failed.\n12. **Global shortcut** to open a terminal from any app, with no default keys.\n\n**Rules**\n\n13. PowerShell 7 only, with the user's profile. Several terminals at once, from a New Terminal button.\n14. Kept out of Recent, Most Used, Running and run history.\n15. Closing a busy terminal asks first; an idle one closes at once. `exit` closes the tab. Closing a tab ends everything started from it.\n16. Quit, updates and Build-Portable: idle terminals close without asking and don't block. Only a busy one does.\n\n**Out of scope**: agent alerts (TCC-038), pasting screenshots or files as paths, reopening terminals after a restart, split panes, shell profiles, other shells, administrator terminals. Exact key presses are TCC-039.\n\n**Still open (`agent-ready` withheld on purpose)**\n\n- Whether to split this task: basics first, then Save as Command, long-command notifications and blocks.\n- Where the New Terminal button goes. The panel is hidden while there is no run, so a \"+\" there isn't enough.\n- How command blocks look.\n\n**Current state**\n\n- Script tabs are already real terminals (`RunManager`, `RunSession`, `terminals.ts`), and M1's spike S4 ran an interactive `pwsh -NoProfile` in one. With the profile loaded: not tested.\n- `runner/environment.rs` already starts every run in a fresh user environment, which covers 9.\n- `run_command_line` starts a run with `entry: None`, the closest thing to a terminal today, but only in development builds.\n- `tray.rs` (Quit), the update guard and the `--quit-for-publish` check count every running run: 16 changes all three.\n- 5, 6, 7, 10, 11, 15 and 16 need to know when the shell is at its prompt, hence a prompt hook. inalterm (https://github.com/gelenmedya/inalterm, MIT) runs one after the profile with `-NoExit -EncodedCommand`, wrapping the user's own prompt (`crates/inal-term/src/shells.rs`, `PS_HOOK`): OSC 9;9 for the folder, OSC 133 A, B and D for the prompt and exit code. It sends no mark when a command starts, nor the command's text; 5, 7 and 10 need both, so that part has to be worked out.\n\n**Assumed, not discussed**\n\n- A command is long after 10 seconds.\n- Without the hook's marks (a profile that replaces the prompt later), a terminal counts as busy while its shell has child processes.\n- Insert into Terminal uses the active terminal when it is idle, else opens a new one in the script's folder, and types the same text as Copy Command.\n- After `exit`, programs started from the terminal keep running, as when a script ends by itself; closing the tab ends them.\n\n**Effort (`l`)**: a new kind of run across the core, tray, updater guard, sidebar and panel, a prompt hook, and six features on top of it.",
+      "created_at": "2026-12-27T15:51:55Z",
+      "updated_at": "2026-12-27T15:51:55Z",
+      "reasoning_effort": "medium"
+    },
+    {
+      "id": "556dea54-0cbc-4b44-a100-b441e0953b1f",
+      "author": "Claude Opus 5.6",
+      "author_type": "agent",
+      "body": "## Design Decisions (2026-12-27 — Final)\n\nSettles what the partial comment left open. That comment still holds, except as said here.\n\n1. **Split**: Save as Command (5), long-command notices (10) and command blocks (11) move to TCC-040, built right after this task. Everything else in the partial comment stays here, the prompt hook included. Build the hook so that TCC-040 can read when a command starts, its text, its end and its exit code.\n2. **New Terminal button**: in a bottom bar, where terminals live. The terminal panel's own bar is now always shown, in Settings too:\n   - With nothing open, it is a slim bar holding only New Terminal.\n   - With tabs open, a \"+\" follows the last tab.\n3. **Command suggestions** are a task of their own, TCC-041.\n\n**Current state**: there is no status bar or other bottom strip. `App.tsx` renders `TerminalPanel` only when `runs.runs.length > 0` (`panelShown`), in the content column: right of the sidebar, left of the details inspector. The bar is 40 px and holds the tabs and the shown run's actions.\n\n**Assumed, not discussed**\n\n- The empty bar keeps the panel's width and 40 px height, with no Collapse or Maximize, whatever layout was saved.\n- New Terminal opens the panel if it is collapsed and puts the keyboard in the terminal. The global shortcut brings Shirei forward, then does the same.\n- The sidebar group is titled Terminals; its rows show the same title and state as the tabs.\n\n**To check while building**: PowerShell with Fuzen's real profile, which binds Tab to a menu and loads Carapace; Needs Input staying quiet at an idle prompt; Quit, updates and Build-Portable with an idle and with a busy terminal.\n\n**Effort (`l`)**: unchanged by the split: a new kind of run, the prompt hook, the closing rules in three places, the bar, the sidebar group and the shortcut.",
+      "created_at": "2026-12-27T15:56:14Z",
+      "updated_at": "2026-12-27T15:56:14Z",
+      "reasoning_effort": "medium"
+    },
+    {
+      "id": "d1a5703f-541a-4945-954f-a3cb3497670a",
+      "author": "Claude Opus 5.6",
+      "author_type": "agent",
+      "body": "## Implementation Summary (2026-12-27)\n\n- **Changes**: Regular PowerShell 7 terminals as tabs in the bottom panel, as settled in the design decisions: an always-present bottom bar with New Terminal, a Terminals group in the sidebar, Open Terminal Here, Insert into Terminal, Needs Input, titles that follow the folder or the command, and a New Terminal Shortcut in Settings. Idle terminals close, and let Shirei quit, update or be replaced, without asking; busy ones ask. Shipped in 0.1.31.\n- **Verification**: `Check.cmd` passed (314 Rust tests, 100 UI tests), including tests against real PowerShell. The real development app was driven with the user's profile: folder and command titles, Needs Input, Tab completion, idle and busy closing, `exit`, Open Terminal Here, Insert (idle and busy), Settings, and the publish rule with an idle and a busy terminal. Pressing the global shortcut from another app was not tried, as it would have taken the focus from the person using the PC; its registration, its refusal of keys already used and what it opens were.\n- **Decided autonomously**:\n  - The hook wraps the function that reads each command line rather than `prompt`, so profiles that replace their prompt keep working. It marks each command's start, text, end and exit code for TCC-040.\n  - Insert goes to the script's folder first when the terminal is in another one.\n  - Another program's own prompt (`>>>`) doesn't count as a question.\n  - A terminal whose shell ends before its first prompt keeps its tab, to show why.\n- **Also fixed**: Ctrl+C did nothing in any run when Shirei itself had been started by a background script.\n- **Found, not fixed**: @TCC-042, Ctrl+C at an idle prompt under BÉPO.",
+      "created_at": "2026-12-27T16:34:07Z",
+      "updated_at": "2026-12-27T16:34:07Z",
+      "reasoning_effort": "medium"
+    }
+  ],
+  "effort": "l",
+  "template": "feature",
+  "review_since": "2026-12-27T16:34:07Z",
+  "changelog_entry": "**PowerShell Terminals** - Open regular PowerShell 7 terminals beside your scripts from the bottom bar, a folder's or script's right-click menu, or a shortcut that works in any app. Insert into Terminal types a script's command there for you to change before running it.",
+  "created_at": "2026-12-27T15:33:14Z",
+  "updated_at": "2026-12-27T16:34:07Z",
+  "closed_at": null
+}

@@ -1,0 +1,36 @@
+{
+  "schema_version": 1,
+  "id": "new-terminal-shortcut-from-another-app",
+  "title": "New Terminal Shortcut From Another App",
+  "sections": {
+    "main": [
+      {
+        "items": [
+          {
+            "id": "press",
+            "text": "In Settings → Background, pick a New Terminal Shortcut, go to another app, then press it.",
+            "expected": "Shirei comes forward with a new terminal open, and typing goes into it."
+          }
+        ]
+      }
+    ],
+    "sub": []
+  },
+  "steps": "",
+  "expected": "",
+  "tasks": [
+    "TCC-037"
+  ],
+  "runs": [
+    {
+      "id": "55dc0aec-0e95-47f8-85c1-69ca4b975125",
+      "result": "partial",
+      "evidence": "In the development app, the shortcut registers, the same keys are refused for the search bar, and the event it sends opens a terminal. The keys themselves weren't pressed, as that would have taken the focus from the person using the PC.",
+      "author": "Claude Opus 5.6",
+      "author_type": "agent",
+      "ran_at": "2026-12-27T16:34:20Z"
+    }
+  ],
+  "created_at": "2026-12-27T16:34:20Z",
+  "updated_at": "2026-12-27T16:34:20Z"
+}

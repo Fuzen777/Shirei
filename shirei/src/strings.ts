@@ -600,6 +600,26 @@ export const strings = {
     openDataFolder: "Open Data Folder",
     notOpened: "Couldn't open the data folder.",
   },
+  /** In-app updater and restart confirmation while scripts are running. */
+  updater: {
+    idleActivityDetail: "running scripts",
+    restartTitle: "Runs in Progress",
+    restartBody: (titles: readonly string[], action: "update" | "repair" | "move") => {
+      const verb =
+        action === "update"
+          ? "Updating and restarting stops"
+          : action === "repair"
+            ? "Repairing the installation stops"
+            : "Restarting to move data stops"
+      return titles.length === 1
+        ? `${verb} this running script.`
+        : `${verb} these ${titles.length} running scripts.`
+    },
+    confirmUpdate: "Stop Runs and Update",
+    confirmRepair: "Stop Runs and Repair",
+    confirmMove: "Stop Runs and Move",
+    cancel: "Cancel",
+  },
   /** Settings → Sources: each script type on or off. */
   sources: {
     title: "Sources",

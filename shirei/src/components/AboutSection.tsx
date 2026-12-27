@@ -1,42 +1,63 @@
 import { useState } from "react"
-import { useQueryClient } from "@tanstack/react-query"
-import { WhatsNewAboutRow } from "@fuzen/ui/react"
+import { useQuery, useQueryClient } from "@tanstack/react-query"
+import { DataLocationRow, WhatsNewAboutCard } from "@fuzen/ui/react"
 import appIconSvg from "../../src-tauri/icons/source.svg?raw"
-import type { AppInfo } from "../bindings/AppInfo"
-import { openDataFolder, queryKeys } from "../api"
+import { getAppInfo, moveDataLocation, openDataFolder, openExternalUrl, queryKeys, releasePageOf } from "../api"
 import { describeUnexpected, type ErrorDescription } from "../errors"
 import { strings } from "../strings"
+import { useShireiUpdater } from "../UpdaterContext"
 import { useWhatsNew } from "../useWhatsNew"
-import { Button } from "./Button"
-import { Card } from "./Card"
 import { Section } from "./Section"
 import { StatusMessage } from "./StatusMessage"
 
 const text = strings.about
 
-/** Settings → About: What's New row, version, and data folder with Open Data Folder. */
+/** Settings → About: unified version/updates card and data location switcher. */
 export function AboutSection({ onOpenWhatsNew }: { onOpenWhatsNew: () => void }) {
-  // Read once before the first render (main.tsx).
-  const appInfo = useQueryClient().getQueryData<AppInfo>(queryKeys.appInfo)
+  const queryClient = useQueryClient()
+  const { data: appInfo } = useQuery({
+    queryKey: queryKeys.appInfo,
+    queryFn: getAppInfo,
+    initialData: () => queryClient.getQueryData(queryKeys.appInfo),
+  })
   const whatsNew = useWhatsNew(appInfo?.version)
-  const [opening, setOpening] = useState(false)
+  const {
+    controller: updater,
+    openOffer,
+    safeApplyUpdate,
+    safeRepairInstall,
+    safeSwitchToPortable,
+    confirmBeforeRestart,
+  } = useShireiUpdater()
+  const [movingData, setMovingData] = useState(false)
+  const [dataLocationError, setDataLocationError] = useState<string | null>(null)
   const [error, setError] = useState<ErrorDescription | null>(null)
 
   const open = async () => {
-    setOpening(true)
     setError(null)
     try {
       await openDataFolder()
     } catch (failure) {
       setError({ ...describeUnexpected(failure), message: text.notOpened })
-    } finally {
-      setOpening(false)
+    }
+  }
+
+  const handleMoveData = async (toLocal: boolean) => {
+    setDataLocationError(null)
+    const confirmed = await confirmBeforeRestart("move")
+    if (!confirmed) return
+    setMovingData(true)
+    try {
+      await moveDataLocation(toLocal)
+    } catch (failure) {
+      setDataLocationError(describeUnexpected(failure).message)
+      setMovingData(false)
     }
   }
 
   return (
     <Section title={text.title}>
-      <WhatsNewAboutRow
+      <WhatsNewAboutCard
         appName={strings.appName}
         appIcon={appIconSvg}
         version={appInfo?.version ?? ""}
@@ -44,22 +65,45 @@ export function AboutSection({ onOpenWhatsNew }: { onOpenWhatsNew: () => void })
         autoOpen={whatsNew.options?.autoOpen ?? true}
         onOpenWhatsNew={onOpenWhatsNew}
         onToggleAutoOpen={(autoOpen) => void whatsNew.setAutoOpen(autoOpen)}
+        updater={
+          updater?.snapshot
+            ? {
+                snapshot: updater.snapshot,
+                idleActivityDetail: strings.updater.idleActivityDetail,
+                onCheckNow: () => void updater.checkNow(),
+                onViewUpdate: openOffer,
+                onDownloadAndInstall: () => void updater.download(),
+                onCancelDownload: () => void updater.cancel(),
+                onRestartToUpdate: () => void safeApplyUpdate(),
+                onRetry: () => void updater.download(),
+                onOpenReleasePage: () => {
+                  const target = updater.snapshot?.targetVersion
+                  if (target) void openExternalUrl(releasePageOf(target))
+                },
+                onSwitchToPortable: () => safeSwitchToPortable(),
+                onRepairInstallation: () => safeRepairInstall(),
+                onChangeMode: (mode) => void updater.setMode(mode),
+              }
+            : undefined
+        }
       />
-      <Card className="flex flex-col gap-4 p-4">
-        <div className="flex flex-col gap-1.5">
-          <span className="font-medium">{text.dataFolder}</span>
-          <div className="flex items-center gap-3">
-            <span className="min-w-0 flex-1 font-mono text-xs break-all text-fg-muted select-text">
-              {appInfo?.dataFolder}
-            </span>
-            <Button size="sm" loading={opening} disabled={!appInfo?.dataFolder} onClick={() => void open()}>
-              {text.openDataFolder}
-            </Button>
-          </div>
-          <p className="text-xs text-fg-muted">{text.dataFolderHint}</p>
-        </div>
-        {error && <StatusMessage tone="danger" message={error.message} detail={error.detail} />}
-      </Card>
+      {appInfo && (
+        <DataLocationRow
+          state={{
+            dataLocation: appInfo.dataLocation === "local" ? "local" : "appdata",
+            canUseLocalData: appInfo.canUseLocalData,
+            dataFolder: appInfo.dataFolder,
+            otherDataFolder: appInfo.otherDataFolder,
+            readOnlyReason: appInfo.readOnlyReason ?? null,
+          }}
+          busy={movingData}
+          error={dataLocationError}
+          openFolderLabel={text.openDataFolder}
+          onOpenFolder={() => void open()}
+          onMoveData={(toLocal) => void handleMoveData(toLocal)}
+        />
+      )}
+      {error && <StatusMessage tone="danger" message={error.message} detail={error.detail} />}
     </Section>
   )
 }

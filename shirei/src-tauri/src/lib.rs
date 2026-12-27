@@ -13,7 +13,8 @@ mod tray;
 mod virtual_folders;
 
 use std::fs;
-use std::sync::Arc;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::Duration;
 
@@ -25,36 +26,196 @@ use shirei_core::icons::IconCache;
 use shirei_core::index::Index;
 use shirei_core::registry::apply::RegistryFiles;
 use shirei_core::registry::view::LiveRegistry;
-use shirei_core::runner::RunManager;
-use shirei_core::settings::{SettingsStore, WhatsNewSettings};
+use shirei_core::runner::{RunManager, RunState};
+use shirei_core::settings::{SettingsStore, UpdateMode, WhatsNewSettings};
 use shirei_core::windows_build::windows_build;
+use tauri::utils::config::AppDirectoriesOverride;
 use tauri::{AppHandle, Manager, RunEvent, State, WebviewWindow, WindowEvent};
 use tauri_plugin_fuzen_notifications::FuzenNotificationsExt;
-use tauri_plugin_window_state::StateFlags;
+use tauri_plugin_window_state::{AppHandleExt, StateFlags};
 
 /// How long the hidden main window waits for the UI to show it before showing itself, so a UI that fails to start
 /// still leaves a window on screen.
 const SHOW_WINDOW_FALLBACK_DELAY: Duration = Duration::from_secs(3);
+
+/// Tauri application identifier used for release AppData storage.
+const APP_IDENTIFIER: &str = "io.github.fuzen777.shirei";
+
+/// Tauri application identifier used for development builds (kept isolated from release AppData).
+const DEV_APP_IDENTIFIER: &str = "io.github.fuzen777.shirei.dev";
+
+/// Resolved data folder for the running build.
+struct DataFolder {
+    path: PathBuf,
+}
+
+/// Install status and data-location metadata shared between `app_info` and `move_data_location`.
+struct DataLocationMeta {
+    other_data_folder: PathBuf,
+    data_location: fuzen_launch::DataLocationKind,
+    install_status: fuzen_launch::InstallStatus,
+    can_use_local_data: bool,
+}
+
+fn install_status_key(status: fuzen_launch::InstallStatus) -> &'static str {
+    match status {
+        fuzen_launch::InstallStatus::Installed => "installed",
+        fuzen_launch::InstallStatus::Portable => "portable",
+        fuzen_launch::InstallStatus::OrphanedInstall => "orphanedInstall",
+        fuzen_launch::InstallStatus::Other => "other",
+    }
+}
+
+fn data_location_key(location: fuzen_launch::DataLocationKind) -> &'static str {
+    match location {
+        fuzen_launch::DataLocationKind::Local => "local",
+        fuzen_launch::DataLocationKind::AppData => "appdata",
+    }
+}
+
+fn real_app_data_dir() -> Option<PathBuf> {
+    fuzen_launch::local_app_data_dir()
+        .ok()
+        .map(|dir| dir.join(APP_IDENTIFIER))
+}
+
+fn dev_app_data_dir() -> Option<PathBuf> {
+    fuzen_launch::local_app_data_dir()
+        .ok()
+        .map(|dir| dir.join(DEV_APP_IDENTIFIER))
+}
+
+fn move_data_options() -> fuzen_launch::DataMoveOptions {
+    fuzen_launch::DataMoveOptions {
+        webview_folders: vec!["EBWebView".into(), "WebView".into()],
+        excluded_top_level_dirs: vec!["EBWebView".into(), "WebView".into()],
+        ..fuzen_launch::DataMoveOptions::default()
+    }
+}
+
+fn read_initial_update_mode(data_dir: &Path) -> tauri_plugin_fuzen_updater::UpdateMode {
+    let parsed = fs::read(data_dir.join("settings.json"))
+        .ok()
+        .and_then(|bytes| serde_json::from_slice::<serde_json::Value>(&bytes).ok());
+    match parsed
+        .as_ref()
+        .and_then(|value| value.get("updateMode"))
+        .and_then(|mode| mode.as_str())
+    {
+        Some("manual") => tauri_plugin_fuzen_updater::UpdateMode::Manual,
+        Some("notify") => tauri_plugin_fuzen_updater::UpdateMode::Notify,
+        Some("download") => tauri_plugin_fuzen_updater::UpdateMode::Download,
+        Some("auto") => tauri_plugin_fuzen_updater::UpdateMode::Auto,
+        _ => tauri_plugin_fuzen_updater::UpdateMode::Notify,
+    }
+}
+
+fn shutdown_runtime(app: &AppHandle) {
+    app.fuzen_clear_notifications();
+    if let Some(runs) = app.try_state::<runs::Runs>() {
+        runs.0.stop_all();
+    }
+    if let Some(database) = app.try_state::<Arc<Database>>() {
+        database.checkpoint();
+    }
+}
 
 #[tauri::command]
 fn app_info(
     app: AppHandle,
     backdrop: State<'_, appearance::Backdrop>,
     started_in_tray: State<'_, background::StartedInTray>,
+    data_folder: State<'_, DataFolder>,
+    location_meta: State<'_, DataLocationMeta>,
 ) -> AppInfo {
+    let (install_status, can_use_local_data, read_only_reason) = if cfg!(debug_assertions) {
+        (
+            location_meta.install_status,
+            location_meta.can_use_local_data,
+            None,
+        )
+    } else if let (Some(app_root), Some(app_data)) = (
+        std::env::current_exe()
+            .ok()
+            .and_then(|exe| exe.parent().map(Path::to_path_buf)),
+        real_app_data_dir(),
+    ) {
+        let resolved = fuzen_launch::resolve_data_location(&app_root, &app_data, &[]);
+        let writable = resolved.can_use_local_data;
+        let reason = (!writable)
+            .then(|| fuzen_launch::probe_writable(&app_root).err())
+            .flatten();
+        (resolved.install_status, writable, reason)
+    } else {
+        (
+            location_meta.install_status,
+            location_meta.can_use_local_data,
+            None,
+        )
+    };
     AppInfo {
         version: app.package_info().version.to_string(),
         supports_mica_backdrop: backdrop.supports_mica(),
         supports_acrylic_backdrop: backdrop.supports_acrylic(),
         windows_build: windows_build(),
         started_in_tray: started_in_tray.0,
-        data_folder: app
-            .path()
-            .app_local_data_dir()
-            .map(|folder| folder.display().to_string())
-            .unwrap_or_default(),
+        data_folder: data_folder.path.display().to_string(),
         system_theme: appearance::system_theme(app.get_webview_window("main").as_ref()),
+        install_status: install_status_key(install_status).to_string(),
+        data_location: data_location_key(location_meta.data_location).to_string(),
+        other_data_folder: location_meta.other_data_folder.display().to_string(),
+        can_use_local_data,
+        read_only_reason,
     }
+}
+
+#[tauri::command]
+fn reveal_main_window(
+    app: AppHandle,
+    window: WebviewWindow,
+    backdrop: State<'_, appearance::Backdrop>,
+) {
+    let _ = tauri_plugin_fuzen_updater::restore_window_after_update(&window);
+    if window.is_visible().unwrap_or(false) {
+        appearance::sync_window_on_show(&app, &window, true, &backdrop);
+    }
+}
+
+#[tauri::command]
+fn save_update_mode(library: State<'_, library::Library>, mode: UpdateMode) -> Result<(), String> {
+    library
+        .settings
+        .update(|settings| settings.update_mode = mode)
+        .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+fn move_data_location(
+    app: AppHandle,
+    meta: State<'_, DataLocationMeta>,
+    to_local: bool,
+) -> Result<(), String> {
+    if cfg!(debug_assertions) {
+        return Err("Moving the data folder is disabled in development builds.".to_string());
+    }
+    let currently_local = meta.data_location == fuzen_launch::DataLocationKind::Local;
+    if to_local == currently_local {
+        return Ok(());
+    }
+    if to_local {
+        let exe = std::env::current_exe().map_err(|error| error.to_string())?;
+        let app_root = exe
+            .parent()
+            .ok_or_else(|| "Couldn't locate Shirei's application folder.".to_string())?;
+        if let Err(detail) = fuzen_launch::probe_writable(app_root) {
+            return Err(format!("Application folder is not writable: {detail}"));
+        }
+    }
+    let _ = app.save_window_state(StateFlags::SIZE | StateFlags::POSITION | StateFlags::MAXIMIZED);
+    shutdown_runtime(&app);
+    fuzen_launch::restart_to_move(to_local, &[]).map_err(|error| error.to_string())?;
+    app.exit(0);
+    Ok(())
 }
 
 /// Settings → About: What's New dialog state.
@@ -80,11 +241,8 @@ fn save_whats_new_options(
 
 /// Shows the data folder, its `settings.json` selected (`shell::show_in_folder`), for Settings → About.
 #[tauri::command]
-async fn open_data_folder(app: AppHandle) -> Result<(), String> {
-    let folder = app
-        .path()
-        .app_local_data_dir()
-        .map_err(|error| error.to_string())?;
+async fn open_data_folder(data_folder: State<'_, DataFolder>) -> Result<(), String> {
+    let folder = data_folder.path.clone();
     shell::in_background(
         move || {
             shell::show_in_folder(&folder.join("settings.json")).map_err(|error| error.to_string())
@@ -115,17 +273,129 @@ fn show_main_window_if_still_hidden(window: WebviewWindow) {
     thread::spawn(move || {
         thread::sleep(SHOW_WINDOW_FALLBACK_DELAY);
         if !window.is_visible().unwrap_or(true) {
-            let _ = window.show();
+            let _ = tauri_plugin_fuzen_updater::restore_window_after_update(&window);
         }
     });
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    tauri::Builder::default()
+    let mut context = tauri::generate_context!();
+    let deelevate_opts =
+        fuzen_launch::DeelevateOptions::new().with_opt_out_flag("--quit-for-publish=");
+    if matches!(
+        fuzen_launch::try_deelevate_current_process(&deelevate_opts),
+        fuzen_launch::DeelevateOutcome::Relaunched
+    ) {
+        std::process::exit(0);
+    }
+
+    let args: Vec<String> = std::env::args().collect();
+    let is_quit_for_publish = matches!(
+        shirei_core::background::second_instance_action(&args),
+        shirei_core::background::SecondInstanceAction::QuitForPublish { .. }
+    );
+    if !is_quit_for_publish {
+        let _startup_args = tauri_plugin_fuzen_updater::handle_startup_args();
+    }
+
+    let (updates_dir, initial_update_mode, location_meta) = if cfg!(debug_assertions) {
+        let dev_dir = dev_app_data_dir().unwrap_or_else(|| PathBuf::from("data"));
+        let other = real_app_data_dir().unwrap_or_else(|| dev_dir.clone());
+        let mode = read_initial_update_mode(&dev_dir);
+        (
+            dev_dir.join("updates"),
+            mode,
+            DataLocationMeta {
+                other_data_folder: other,
+                data_location: fuzen_launch::DataLocationKind::AppData,
+                install_status: fuzen_launch::InstallStatus::Portable,
+                can_use_local_data: false,
+            },
+        )
+    } else {
+        let exe = std::env::current_exe().ok();
+        let app_root = exe.as_deref().and_then(Path::parent).map(Path::to_path_buf);
+        if let (Some(exe_path), Some(root), Some(app_data)) =
+            (exe.as_deref(), app_root.as_deref(), real_app_data_dir())
+        {
+            if !is_quit_for_publish {
+                let _ = fuzen_launch::migrate_legacy_portable_markers(root);
+                if let Some(move_req) = fuzen_launch::DataMoveRequest::parse_args(&args)
+                    && let Err(error) = fuzen_launch::move_data_for_restart(
+                        root,
+                        &app_data,
+                        move_req,
+                        &move_data_options(),
+                    )
+                {
+                    eprintln!("Couldn't move Shirei's data folder: {error}");
+                }
+                let exe_name = exe_path
+                    .file_name()
+                    .and_then(|name| name.to_str())
+                    .unwrap_or("Shirei.exe");
+                tauri_plugin_fuzen_updater::cleanup_stale_files(root, exe_name, &[]);
+            }
+            let resolved = fuzen_launch::resolve_data_location(root, &app_data, &[]);
+            if resolved.data_location == fuzen_launch::DataLocationKind::Local {
+                context.config_mut().app.app_directories_override =
+                    Some(AppDirectoriesOverride::Root(resolved.data_dir.clone()));
+            }
+            if !is_quit_for_publish {
+                let updates_dir = resolved.data_dir.join("updates");
+                let copy_kind = tauri_plugin_fuzen_updater::detect_copy_kind(root, &[]);
+                let swap_config = tauri_plugin_fuzen_updater::PortableSwapConfig::default();
+                if tauri_plugin_fuzen_updater::apply_staged_on_startup(
+                    &updates_dir,
+                    exe_path,
+                    env!("CARGO_PKG_VERSION"),
+                    copy_kind,
+                    &swap_config,
+                ) {
+                    std::process::exit(0);
+                }
+            }
+            let mode = read_initial_update_mode(&resolved.data_dir);
+            (
+                resolved.data_dir.join("updates"),
+                mode,
+                DataLocationMeta {
+                    other_data_folder: resolved.other_data_dir,
+                    data_location: resolved.data_location,
+                    install_status: resolved.install_status,
+                    can_use_local_data: resolved.can_use_local_data,
+                },
+            )
+        } else {
+            let fallback = real_app_data_dir().unwrap_or_else(|| PathBuf::from("data"));
+            let mode = read_initial_update_mode(&fallback);
+            (
+                fallback.join("updates"),
+                mode,
+                DataLocationMeta {
+                    other_data_folder: fallback.clone(),
+                    data_location: fuzen_launch::DataLocationKind::AppData,
+                    install_status: fuzen_launch::InstallStatus::Installed,
+                    can_use_local_data: false,
+                },
+            )
+        }
+    };
+
+    let app_handle_slot: Arc<Mutex<Option<AppHandle>>> = Arc::new(Mutex::new(None));
+    let busy_slot = Arc::clone(&app_handle_slot);
+    let exit_slot = Arc::clone(&app_handle_slot);
+    let setup_slot = Arc::clone(&app_handle_slot);
+
+    let builder = tauri::Builder::default()
+        .manage(location_meta)
         // First, as the plugin requires: a second launch focuses the running window instead of opening another copy,
-        // unless it was launched with `--in-tray` (e.g. a duplicate startup launch) or `--quit-for-publish`.
+        // unless it was launched with `--in-tray` (e.g. a duplicate startup launch), `--move-data`, or `--quit-for-publish`.
         .plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
+            if args.iter().any(|arg| arg == fuzen_launch::MOVE_DATA_FLAG) {
+                return;
+            }
             match shirei_core::background::second_instance_action(&args) {
                 shirei_core::background::SecondInstanceAction::QuitForPublish { target_pid } => {
                     if target_pid == Some(std::process::id())
@@ -169,8 +439,40 @@ pub fn run() {
         )
         .register_uri_scheme_protocol("shirei-icon", |ctx, request| {
             icons::handle_protocol(ctx.app_handle(), request.uri().path())
+        });
+
+    let updater_plugin = tauri_plugin_fuzen_updater::Builder::new()
+        .updates_dir(updates_dir)
+        .initial_mode(initial_update_mode)
+        .is_busy(move || {
+            let Ok(guard) = busy_slot.lock() else {
+                return false;
+            };
+            let Some(app) = guard.as_ref() else {
+                return false;
+            };
+            app.try_state::<runs::Runs>().is_some_and(|runs| {
+                runs.0
+                    .list()
+                    .iter()
+                    .any(|run| run.state == RunState::Running)
+            })
         })
-        .setup(|app| {
+        .on_before_exit(move || {
+            if let Ok(guard) = exit_slot.lock()
+                && let Some(app) = guard.as_ref()
+            {
+                let _ = app.save_window_state(
+                    StateFlags::SIZE | StateFlags::POSITION | StateFlags::MAXIMIZED,
+                );
+                shutdown_runtime(app);
+            }
+        });
+
+    let builder = updater_plugin.register(builder);
+
+    builder
+        .setup(move |app| {
             let args: Vec<String> = std::env::args().collect();
             // A publish request can race with the original process exiting.
             if matches!(
@@ -179,6 +481,9 @@ pub fn run() {
             ) {
                 app.handle().exit(0);
                 return Ok(());
+            }
+            if let Ok(mut guard) = setup_slot.lock() {
+                *guard = Some(app.handle().clone());
             }
             // Without a tray icon the window could never come back once hidden, so closing it then quits (below).
             let tray_shown = tray::show(app.handle()).is_ok();
@@ -192,6 +497,9 @@ pub fn run() {
             app.manage(appearance::Backdrop::detect());
             let data_folder = app.path().app_local_data_dir()?;
             fs::create_dir_all(&data_folder)?;
+            app.manage(DataFolder {
+                path: data_folder.clone(),
+            });
             let aumid = app.config().identifier.clone();
             tauri_plugin_fuzen_notifications::aumid::set_process_aumid(&aumid);
             let _ = tauri_plugin_fuzen_notifications::aumid::register_windows_aumid(
@@ -202,6 +510,7 @@ pub fn run() {
                 background::APP_NAME,
             );
             let database = Arc::new(Database::open(&data_folder.join("shirei.db"))?);
+            app.manage(database.clone());
             let history = Arc::new(History::open(database.clone())?);
             // Every run of an entry is recorded before the UI hears of it.
             app.manage(runs::Runs(
@@ -291,6 +600,9 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             app_info,
+            reveal_main_window,
+            save_update_mode,
+            move_data_location,
             open_data_folder,
             whats_new_options,
             save_whats_new_options,
@@ -353,15 +665,12 @@ pub fn run() {
             icons::extract_app_icon,
             icons::list_cached_icons,
         ])
-        .build(tauri::generate_context!())
+        .build(context)
         .expect("error while building tauri application")
         .run(|app, event| {
             // Runs end with the app in any case, as their jobs close; stopping them first is the orderly way.
             if let RunEvent::Exit = event {
-                app.fuzen_clear_notifications();
-                if let Some(runs) = app.try_state::<runs::Runs>() {
-                    runs.0.stop_all();
-                }
+                shutdown_runtime(app);
             }
         });
 }

@@ -332,6 +332,10 @@ fn dispatch_desktop_notification(
                 sticky: false,
                 app: Some(app_identity()),
                 target,
+                card_style: Default::default(),
+                badge: None,
+                chips: Vec::new(),
+                sound: None,
             });
         }
     }

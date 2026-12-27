@@ -33,4 +33,24 @@ dataFolder: string,
 /**
  * Windows' current light or dark mode at startup so `Theme::Auto` locks CSS and terminals to DWM from frame one.
  */
-systemTheme: ResolvedTheme | null, };
+systemTheme: ResolvedTheme | null, 
+/**
+ * Install classification: `"installed"`, `"portable"`, `"orphanedInstall"`, or `"other"`.
+ */
+installStatus: string, 
+/**
+ * Where data is currently stored: `"local"` (beside the app) or `"appdata"`.
+ */
+dataLocation: string, 
+/**
+ * Alternate data folder path shown when offering to move storage.
+ */
+otherDataFolder: string, 
+/**
+ * Whether the app folder is writable so local `data\` storage can be used.
+ */
+canUseLocalData: boolean, 
+/**
+ * Reason why local storage beside the app is unavailable, if any.
+ */
+readOnlyReason: string | null, };

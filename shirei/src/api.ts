@@ -36,6 +36,7 @@ import type { RunStart } from "./bindings/RunStart"
 import type { RunsSettings } from "./bindings/RunsSettings"
 import type { Shortcut } from "./bindings/Shortcut"
 import type { SourceSetting } from "./bindings/SourceSetting"
+import type { UpdateMode } from "./bindings/UpdateMode"
 import type { VirtualFolderDraft } from "./bindings/VirtualFolderDraft"
 import type { VirtualFolderId } from "./bindings/VirtualFolderId"
 import { strings } from "./strings"
@@ -78,11 +79,34 @@ const BROWSER_APP_INFO: AppInfo = {
   startedInTray: false,
   dataFolder: "",
   systemTheme: null,
+  installStatus: "portable",
+  dataLocation: "appdata",
+  otherDataFolder: "",
+  canUseLocalData: false,
+  readOnlyReason: null,
 }
 
 export function getAppInfo(): Promise<AppInfo> {
   if (!isTauri()) return Promise.resolve(BROWSER_APP_INFO)
   return invoke<AppInfo>("app_info")
+}
+
+/** Persists Settings → About's update mode (`manual`, `notify`, `download`, `auto`). */
+export async function saveUpdateMode(mode: UpdateMode): Promise<void> {
+  if (!isTauri()) return
+  await invoke("save_update_mode", { mode })
+}
+
+/** Restarts Shirei to move its data folder between local `data\` and Windows AppData. */
+export async function moveDataLocation(toLocal: boolean): Promise<void> {
+  if (!isTauri()) return
+  await invoke("move_data_location", { toLocal })
+}
+
+/** GitHub release page URL for a given app version. */
+export function releasePageOf(version: string): string {
+  const clean = version.replace(/^v/i, "").trim()
+  return `https://github.com/Fuzen777/Shirei/releases/tag/v${clean}`
 }
 
 /** Shows the data folder, its settings.json selected, in the default folder app. */
@@ -103,7 +127,7 @@ export async function openExternalUrl(url: string): Promise<void> {
 /** The window starts hidden (tauri.conf.json); the UI shows it once its first frame is painted. */
 export async function showMainWindow(): Promise<void> {
   if (!isTauri()) return
-  await getCurrentWindow().show()
+  await invoke("reveal_main_window")
 }
 
 /** Hides the window to the tray, as Escape does with nothing left to close. */

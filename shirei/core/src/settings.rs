@@ -115,6 +115,18 @@ impl Default for NotificationSettings {
     }
 }
 
+/// How the app checks for, downloads, and applies updates (Settings → About).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub enum UpdateMode {
+    Manual,
+    #[default]
+    Notify,
+    Download,
+    Auto,
+}
+
 /// Everything stored in `settings.json`. Missing fields take their defaults and unknown ones are ignored, so a file
 /// from an older or newer version still opens.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -130,6 +142,7 @@ pub struct Settings {
     pub appearance: AppearanceSettings,
     pub whats_new: WhatsNewSettings,
     pub notifications: NotificationSettings,
+    pub update_mode: UpdateMode,
 }
 
 /// Which script types are on (Settings → Sources). A type the file doesn't name takes its default, so a type added
@@ -366,5 +379,24 @@ mod tests {
         )
         .unwrap();
         assert_eq!(store_in(&folder).get().virtual_folders, [saved]);
+    }
+
+    #[test]
+    fn update_mode_defaults_to_notify_and_round_trips() {
+        let folder = tempfile::tempdir().unwrap();
+        fs::write(folder.path().join("settings.json"), "{}").unwrap();
+        let store = store_in(&folder);
+        assert_eq!(store.get().update_mode, UpdateMode::Notify);
+        for mode in [
+            UpdateMode::Manual,
+            UpdateMode::Notify,
+            UpdateMode::Download,
+            UpdateMode::Auto,
+        ] {
+            store
+                .update(|settings| settings.update_mode = mode)
+                .unwrap();
+            assert_eq!(store_in(&folder).get().update_mode, mode);
+        }
     }
 }

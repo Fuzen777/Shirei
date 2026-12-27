@@ -1,0 +1,242 @@
+# Builds Shirei on GitHub's Windows machines and publishes it.
+# - Trigger via the shared /release skill (`gh workflow run release.yml --ref main -f tag=vX.Y.Z`) to check, build, and publish a GitHub release from that tag with the installer, portable ZIP, and signed latest.json.
+# - Running it by hand without a tag (Actions > Release > Run workflow) checks and builds without publishing or signing: the installer and portable ZIP are kept with the run.
+name: Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Existing release tag to publish (e.g. v0.2.0). Leave empty for a dry-run build from main without publishing."
+        required: false
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ inputs.tag || github.ref }}
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: lts/*
+          cache: npm
+          cache-dependency-path: shirei/package-lock.json
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: shirei
+          shared-key: shirei-windows
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+
+      - name: Read the version
+        id: version
+        shell: pwsh
+        env:
+          INPUT_TAG: ${{ inputs.tag }}
+        run: |
+          $version = (Get-Content shirei/package.json -Raw | ConvertFrom-Json).version
+          $cargoVersion = (Select-String -Path shirei/Cargo.toml -Pattern '^version = "(.+)"').Matches[0].Groups[1].Value
+          if ($cargoVersion -ne $version) {
+            throw "shirei/Cargo.toml has version $cargoVersion but package.json has ${version}: bump both together."
+          }
+          if ($env:INPUT_TAG -and $env:INPUT_TAG -ne "v$version") {
+            throw "The tag $env:INPUT_TAG doesn't match the version $version in shirei/package.json."
+          }
+          "version=$version" >> $env:GITHUB_OUTPUT
+
+      - name: Install the UI's packages
+        working-directory: shirei
+        run: npm ci
+
+      - name: Check formatting, lint and test
+        shell: cmd
+        run: Scripts\Check.cmd
+
+      # The Rust tests rewrite src/bindings from the Rust types; they must match what's committed.
+      - name: Check the TypeScript bindings are committed
+        shell: pwsh
+        run: |
+          # Each exit code is read right away: a pwsh step only fails on its last command's.
+          git diff --exit-code -- shirei/src/bindings
+          $changed = $LASTEXITCODE -ne 0
+          $untracked = git ls-files --others --exclude-standard -- shirei/src/bindings
+          if ($changed -or $untracked) { throw "The bindings differ from what's committed: commit the regenerated ones. $untracked" }
+
+      # The updater's latest.json takes its notes from tauri-action's releaseBody: this version's CHANGELOG section, which
+      # the app's update offer shows under What's New. The release page's own text adds .github/release-notes.md below.
+      - name: Read this version's changes
+        if: ${{ inputs.tag != '' }}
+        id: changes
+        shell: pwsh
+        run: |
+          $version = '${{ steps.version.outputs.version }}'
+          $lines = Get-Content CHANGELOG.md -Encoding utf8
+          $start = [Array]::FindIndex([string[]] $lines, [Predicate[string]] { param($line) $line -match "^## $([regex]::Escape($version))(\s|$)" })
+          $notes = ''
+          if ($start -lt 0) {
+            "::warning::CHANGELOG.md has no section for $version, so the update offer will only link to the release."
+          } else {
+            $section = foreach ($line in $lines[($start + 1)..($lines.Count - 1)]) {
+              if ($line -match '^## ') { break }
+              $line
+            }
+            $notes = ($section -join "`n").Trim()
+          }
+          $delimiter = "CHANGES_$([guid]::NewGuid().ToString('N'))"
+          Add-Content -Path $env:GITHUB_OUTPUT -Encoding utf8 -Value "notes<<$delimiter", $notes, $delimiter
+
+      # Not pre-releases, even for 0.x: the updater reads releases/latest, which skips pre-releases.
+      - name: Build and publish the release
+        if: ${{ inputs.tag != '' }}
+        uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        with:
+          projectPath: shirei
+          tagName: ${{ inputs.tag }}
+          releaseName: Shirei ${{ steps.version.outputs.version }}
+          releaseBody: ${{ steps.changes.outputs.notes }}
+          releaseDraft: false
+          prerelease: false
+          includeUpdaterJson: true
+          args: --config src-tauri/tauri.release.conf.json
+
+      # Combines this version's CHANGELOG.md section above .github/release-notes.md; latest.json keeps raw ### headings.
+      - name: Add the release notes
+        if: ${{ inputs.tag != '' }}
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          INPUT_TAG: ${{ inputs.tag }}
+          RELEASE_NOTES: ${{ steps.changes.outputs.notes }}
+        run: |
+          $downloadNotes = (Get-Content .github/release-notes.md -Raw).Trim()
+          $changelogPromoted = if ($env:RELEASE_NOTES) { ($env:RELEASE_NOTES.Trim()) -replace '(?m)^###\s', '## ' } else { '' }
+          $combined = if ($changelogPromoted) { "$changelogPromoted`n`n$downloadNotes`n" } else { "$downloadNotes`n" }
+          $notesFile = Join-Path $env:RUNNER_TEMP "release-page-notes.md"
+          [System.IO.File]::WriteAllText($notesFile, $combined, [System.Text.UTF8Encoding]::new($false))
+          gh release edit $env:INPUT_TAG --repo $env:GITHUB_REPOSITORY --notes-file $notesFile
+
+      - name: Package, sign, and upload portable release
+        if: ${{ inputs.tag != '' }}
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          INPUT_TAG: ${{ inputs.tag }}
+        run: |
+          $version = '${{ steps.version.outputs.version }}'
+          $exePath = "shirei/target/release/Shirei.exe"
+          if (-not (Test-Path $exePath)) {
+            throw "Release binary not found at $exePath"
+          }
+          $stage = Join-Path $env:RUNNER_TEMP "portable-stage"
+          if (Test-Path $stage) { Remove-Item -Recurse -Force $stage }
+          New-Item -ItemType Directory -Path $stage | Out-Null
+          Copy-Item $exePath (Join-Path $stage "Shirei.exe")
+          $meta = [ordered]@{
+            schemaVersion = 1
+            installKind   = "portable"
+            dataLocation  = "local"
+            _note         = "Managed by Fuzen-Kit. Controls install metadata and data storage location."
+          }
+          [System.IO.File]::WriteAllText(
+            (Join-Path $stage ".meta.json"),
+            ($meta | ConvertTo-Json -Depth 3),
+            [System.Text.UTF8Encoding]::new($false)
+          )
+          $zipPath = Join-Path $env:RUNNER_TEMP "Shirei-$version-portable.zip"
+          if (Test-Path $zipPath) { Remove-Item -Force $zipPath }
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          [System.IO.Compression.ZipFile]::CreateFromDirectory($stage, $zipPath)
+
+          $zipHash = (Get-FileHash -Path $zipPath -Algorithm SHA256).Hash.ToLowerInvariant()
+          $shaPath = "$zipPath.sha256"
+          [System.IO.File]::WriteAllText($shaPath, "$zipHash  $(Split-Path $zipPath -Leaf)`n", [System.Text.UTF8Encoding]::new($false))
+
+          Push-Location shirei
+          npx --no-install tauri signer sign --app-version $version $zipPath
+          $signExit = $LASTEXITCODE
+          Pop-Location
+          if ($signExit -ne 0) { throw "Failed to sign portable ZIP ($signExit)" }
+          $sigPath = "$zipPath.sig"
+          if (-not (Test-Path $sigPath)) { throw "Signature file missing at $sigPath" }
+          $signature = (Get-Content $sigPath -Raw).Trim()
+          $portableUrl = "https://github.com/$($env:GITHUB_REPOSITORY)/releases/download/$($env:INPUT_TAG)/Shirei-$version-portable.zip"
+
+          # Merge windows-x86_64-portable into the single latest.json uploaded by tauri-action.
+          $latestPath = Join-Path $env:RUNNER_TEMP "latest.json"
+          gh release download $env:INPUT_TAG --repo $env:GITHUB_REPOSITORY --pattern "latest.json" --output $latestPath --clobber
+          if ($LASTEXITCODE -ne 0) { throw "Failed to download latest.json from release" }
+          $latest = Get-Content $latestPath -Raw | ConvertFrom-Json -AsHashtable
+          $latest["platforms"]["windows-x86_64-portable"] = [ordered]@{
+            signature = $signature
+            url       = $portableUrl
+          }
+          [System.IO.File]::WriteAllText(
+            $latestPath,
+            ($latest | ConvertTo-Json -Depth 6),
+            [System.Text.UTF8Encoding]::new($false)
+          )
+
+          gh release upload $env:INPUT_TAG $zipPath $shaPath $latestPath --repo $env:GITHUB_REPOSITORY --clobber
+          if ($LASTEXITCODE -ne 0) { throw "Failed to upload portable release assets" }
+
+      - name: Build without publishing
+        if: ${{ inputs.tag == '' }}
+        working-directory: shirei
+        run: npm run tauri build
+
+      - name: Package portable build artifact
+        if: ${{ inputs.tag == '' }}
+        shell: pwsh
+        run: |
+          $version = '${{ steps.version.outputs.version }}'
+          $stage = Join-Path $env:RUNNER_TEMP "portable-stage"
+          if (Test-Path $stage) { Remove-Item -Recurse -Force $stage }
+          New-Item -ItemType Directory -Path $stage | Out-Null
+          Copy-Item "shirei/target/release/Shirei.exe" (Join-Path $stage "Shirei.exe")
+          $meta = [ordered]@{
+            schemaVersion = 1
+            installKind   = "portable"
+            dataLocation  = "local"
+            _note         = "Managed by Fuzen-Kit. Controls install metadata and data storage location."
+          }
+          [System.IO.File]::WriteAllText(
+            (Join-Path $stage ".meta.json"),
+            ($meta | ConvertTo-Json -Depth 3),
+            [System.Text.UTF8Encoding]::new($false)
+          )
+          $zipPath = Join-Path $env:RUNNER_TEMP "Shirei-$version-portable.zip"
+          if (Test-Path $zipPath) { Remove-Item -Force $zipPath }
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          [System.IO.Compression.ZipFile]::CreateFromDirectory($stage, $zipPath)
+
+      - name: Keep the installer with the run
+        if: ${{ inputs.tag == '' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: Shirei-${{ steps.version.outputs.version }}-setup
+          path: shirei/target/release/bundle/nsis/*-setup.exe
+          if-no-files-found: error
+
+      - name: Keep the portable ZIP with the run
+        if: ${{ inputs.tag == '' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: Shirei-${{ steps.version.outputs.version }}-portable
+          path: ${{ runner.temp }}\Shirei-${{ steps.version.outputs.version }}-portable.zip
+          if-no-files-found: error

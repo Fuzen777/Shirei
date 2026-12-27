@@ -1,0 +1,30 @@
+{
+  "schema_version": 1,
+  "id": "TCC-027",
+  "aliases": [],
+  "title": "Update Fuzen-UI repo URLs to Fuzen-Kit",
+  "description": "`Fuzen777/Fuzen-UI` was renamed to `Fuzen777/Fuzen-Kit`. The npm package name (`@fuzen/ui`), release tarball name (`fuzen-ui-X.Y.Z.tgz`), and `tauri-plugin-fuzen-*` crate names are unchanged; GitHub redirects keep existing lockfiles working in the meantime.\n\nWhen the working tree is ready, update `Fuzen-UI` references to `Fuzen-Kit` in:\n- `terminal-control-center/package.json` (and `terminal-control-center/package-lock.json`)\n- `terminal-control-center/src-tauri/Cargo.toml` (and `terminal-control-center/Cargo.lock`)\n- `AGENTS.md`\n- `DESIGN.md`\n- `FEATURES.md`",
+  "type": "chore",
+  "status": "done",
+  "priority": 5,
+  "labels": [],
+  "order": 1000.0,
+  "parent": null,
+  "blocked_by": [],
+  "comments": [
+    {
+      "id": "e9d0c39e-4bcd-4882-992a-fb400fc167c9",
+      "author": "Gemini",
+      "author_type": "agent",
+      "body": "Updated Fuzen-UI v0.6.0 references to Fuzen-Kit v0.9.2 across `shirei/package.json`, `shirei/package-lock.json`, `shirei/src-tauri/Cargo.toml`, `shirei/Cargo.lock`, `AGENTS.md`, `FEATURES.md`, and `README.md` as part of the Shirei 0.1.24 rollout.",
+      "created_at": "2026-12-27T08:48:33Z",
+      "updated_at": "2026-12-27T08:48:33Z"
+    }
+  ],
+  "effort": "xs",
+  "template": "chore",
+  "include_in_changelog": false,
+  "created_at": "2026-12-26T01:15:18Z",
+  "updated_at": "2026-12-27T08:48:33Z",
+  "closed_at": "2026-12-27T08:48:33Z"
+}

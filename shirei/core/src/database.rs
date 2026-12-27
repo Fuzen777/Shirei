@@ -100,6 +100,13 @@ impl Database {
     pub(crate) fn lock(&self) -> MutexGuard<'_, Connection> {
         lock(&self.connection)
     }
+
+    /// Flushes the WAL journal into `shirei.db` before exit, update swap, or data move.
+    pub fn checkpoint(&self) {
+        let _ = self
+            .lock()
+            .execute_batch("PRAGMA wal_checkpoint(TRUNCATE);");
+    }
 }
 
 fn migrate(connection: &mut Connection) -> Result<(), DatabaseError> {

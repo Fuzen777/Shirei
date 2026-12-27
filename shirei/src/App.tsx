@@ -1,7 +1,13 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react"
-import { useQueryClient } from "@tanstack/react-query"
-import { NotificationBell, NotificationHistoryDrawer, WhatsNewModal, useToast } from "@fuzen/ui/react"
-import { ThemeButton, TitleBar, watchMissedNotifications, watchOpenedNotifications } from "@fuzen/ui/tauri/react"
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
+import { useQuery, useQueryClient } from "@tanstack/react-query"
+import { NotificationBell, NotificationHistoryDrawer, TitleBarUpdateButton, WhatsNewModal, useToast } from "@fuzen/ui/react"
+import {
+  ThemeButton,
+  TitleBar,
+  useFuzenUpdater,
+  watchMissedNotifications,
+  watchOpenedNotifications,
+} from "@fuzen/ui/tauri/react"
 import { Settings } from "lucide-react"
 import appIconSvg from "../src-tauri/icons/source.svg?raw"
 import type { AppInfo } from "./bindings/AppInfo"
@@ -12,21 +18,25 @@ import type { RunId } from "./bindings/RunId"
 import type { RunRequest } from "./bindings/RunRequest"
 import type { RunStart } from "./bindings/RunStart"
 import {
+  getAppInfo,
   hideMainWindow,
   onFocusSearch,
   onShowRun,
   openExternalUrl,
   queryKeys,
+  saveUpdateMode,
   setEntryIcon,
   setFolderIcon,
   setVirtualFolderIcon,
   showMainWindow,
 } from "./api"
 import { AppTitle } from "./components/AppTitle"
+import { Button } from "./components/Button"
 import { CommandDialog, type CommandToEdit } from "./components/CommandDialog"
 import { CommandLineField } from "./components/CommandLineField"
 import { IconPickerModal } from "./components/IconPickerModal"
 import { LibrarySidebar } from "./components/LibrarySidebar"
+import { Modal } from "./components/Modal"
 import { RegistryConflictsDialog } from "./components/RegistryConflictsDialog"
 import { SidebarItem } from "./components/Sidebar"
 import { TerminalPanel } from "./components/TerminalPanel"
@@ -49,6 +59,7 @@ import { useAddFolder, useConfigErrors, useEntries, useRoots, useVirtualFolders 
 import { useNotifications } from "./useNotifications"
 import { useRegistryUndo } from "./useRegistryUndo"
 import { useRuns } from "./useRuns"
+import { UpdaterContext, type RestartAction } from "./UpdaterContext"
 import { useWhatsNew } from "./useWhatsNew"
 import { EntriesView } from "./views/EntriesView"
 import { SettingsView } from "./views/SettingsView"
@@ -137,11 +148,139 @@ export function App() {
   const toast = useToast()
   const searchField = useRef<HTMLInputElement>(null)
   const queryClient = useQueryClient()
-  const appInfo = queryClient.getQueryData<AppInfo>(queryKeys.appInfo)
+  const { data: appInfo } = useQuery({
+    queryKey: queryKeys.appInfo,
+    queryFn: getAppInfo,
+    initialData: () => queryClient.getQueryData<AppInfo>(queryKeys.appInfo),
+  })
   const startedInTray = appInfo?.startedInTray ?? false
   const whatsNew = useWhatsNew(appInfo?.version)
   const checkedWhatsNewRef = useRef(false)
   const keepHistory = notifications?.keepHistory ?? true
+  const [restartPrompt, setRestartPrompt] = useState<{
+    action: RestartAction
+    titles: string[]
+    resolve: (confirmed: boolean) => void
+  } | null>(null)
+  const runsRef = useRef(runs.runs)
+  useEffect(() => {
+    runsRef.current = runs.runs
+  }, [runs.runs])
+  const whatsNewAutoOpenRef = useRef(whatsNew.options?.autoOpen ?? true)
+  useEffect(() => {
+    whatsNewAutoOpenRef.current = whatsNew.options?.autoOpen ?? true
+  }, [whatsNew.options?.autoOpen])
+
+  const confirmBeforeRestart = useCallback((action: RestartAction): Promise<boolean> => {
+    const running = runsRef.current.filter((run) => run.state === "running")
+    if (running.length === 0) return Promise.resolve(true)
+    return new Promise<boolean>((resolve) => {
+      setRestartPrompt({
+        action,
+        titles: running.map((run) => run.title),
+        resolve,
+      })
+    })
+  }, [])
+
+  const closeRestartPrompt = useCallback((confirmed: boolean) => {
+    setRestartPrompt((current) => {
+      current?.resolve(confirmed)
+      return null
+    })
+  }, [])
+
+  const updaterRef = useRef<ReturnType<typeof useFuzenUpdater> | null>(null)
+  const safeApplyUpdateRef = useRef<() => Promise<void>>(async () => {})
+
+  const updater = useFuzenUpdater({
+    onPersistMode: (mode) => saveUpdateMode(mode),
+    onReadyToast: (readyToast) => {
+      const patched = readyToast.action
+        ? {
+            ...readyToast,
+            action: {
+              ...readyToast.action,
+              onClick: () => void safeApplyUpdateRef.current(),
+            },
+          }
+        : readyToast
+      toast.show(patched)
+    },
+    onResultToast: (resultToast, result) => {
+      if (result.outcome === "updated" && whatsNewAutoOpenRef.current) {
+        return
+      }
+      toast.show(resultToast)
+    },
+    onOpenWhatsNew: () => setWhatsNewModal({ mode: "history", previousVersion: null }),
+  })
+  useLayoutEffect(() => {
+    updaterRef.current = updater
+  }, [updater])
+
+  const safeApplyUpdate = useCallback(async () => {
+    const current = updaterRef.current
+    if (!current) return
+    if (current.snapshot?.phase === "available") {
+      await current.download()
+    }
+    const confirmed = await confirmBeforeRestart("update")
+    if (!confirmed) return
+    await current.apply()
+  }, [confirmBeforeRestart])
+  useLayoutEffect(() => {
+    safeApplyUpdateRef.current = safeApplyUpdate
+  }, [safeApplyUpdate])
+
+  const safeRepairInstall = useCallback(async () => {
+    const current = updaterRef.current
+    if (!current) return
+    const confirmed = await confirmBeforeRestart("repair")
+    if (!confirmed) return
+    await current.repairInstallation()
+  }, [confirmBeforeRestart])
+
+  const safeSwitchToPortable = useCallback(async () => {
+    const current = updaterRef.current
+    if (!current) return
+    await current.switchToPortable()
+    await queryClient.invalidateQueries({ queryKey: queryKeys.appInfo })
+  }, [queryClient])
+
+  const updaterContextValue = useMemo(
+    () => ({
+      controller: updater,
+      openOffer: updater.openOffer,
+      safeApplyUpdate,
+      safeRepairInstall,
+      safeSwitchToPortable,
+      confirmBeforeRestart,
+    }),
+    [updater, safeApplyUpdate, safeRepairInstall, safeSwitchToPortable, confirmBeforeRestart],
+  )
+
+  const handleTitleBarUpdateClick = useCallback(() => {
+    const phase = updater.snapshot?.phase
+    if (phase === "ready") {
+      void safeApplyUpdate()
+      return
+    }
+    if (appInfo?.installStatus === "orphanedInstall" || (phase === "failed" && !updater.offerState)) {
+      setView("settings")
+      return
+    }
+    updater.openOffer()
+  }, [updater, safeApplyUpdate, appInfo?.installStatus])
+
+  const [focusArrived, setFocusArrived] = useState(() => document.hasFocus())
+  const deferWhatsNew = Boolean(updater.shouldDeferWhatsNew) && !focusArrived
+  useEffect(() => {
+    if (!deferWhatsNew) return
+    const handleFocus = () => setFocusArrived(true)
+    window.addEventListener("focus", handleFocus, { once: true })
+    return () => window.removeEventListener("focus", handleFocus)
+  }, [deferWhatsNew])
 
   /** Shows what starting `title` did: its tab, with the terminal panel open. A Detached run opens no tab: a toast says
    * it started. One in an administrator's window: a toast says its output isn't kept. A declined prompt shows nothing. */
@@ -211,11 +350,11 @@ export function App() {
     [detailsDock, detailsLayout, setDetailsLayout, mainWidth],
   )
 
-  // Check once on startup whether the app updated since the last acknowledged version.
+  // Check once on startup whether the app updated since the last acknowledged version, waiting for focus after silent updates.
   useEffect(() => {
     const version = appInfo?.version
     const options = whatsNew.options
-    if (checkedWhatsNewRef.current || !version || version === "browser" || !options) return
+    if (deferWhatsNew || checkedWhatsNewRef.current || !version || version === "browser" || !options) return
     checkedWhatsNewRef.current = true
     if (options.seenVersion === null) {
       void whatsNew.markSeen(version)
@@ -241,7 +380,7 @@ export function App() {
       })
       void whatsNew.markSeen(version)
     }
-  }, [appInfo?.version, toast, whatsNew])
+  }, [appInfo?.version, deferWhatsNew, toast, whatsNew])
 
   // Kept current for the listeners below, which are added once.
   const latest = useRef({
@@ -366,6 +505,7 @@ export function App() {
   }
 
   return (
+    <UpdaterContext value={updaterContextValue}>
     <div className="grid h-full grid-cols-[auto_minmax(0,1fr)]">
       {/* A character typed here goes to the search (`typeIntoSearch`). */}
       <div data-type-to-search className="flex h-full min-h-0 w-60 flex-col">
@@ -413,6 +553,7 @@ export function App() {
         <TitleBar
           right={
             <>
+              <TitleBarUpdateButton snapshot={updater.snapshot} onClick={handleTitleBarUpdateClick} />
               {keepHistory && (
                 <NotificationBell
                   unreadCount={toast.unreadCount}
@@ -614,7 +755,29 @@ export function App() {
             onClearAll={toast.clearHistory}
           />
         )}
-        {whatsNewModal && (
+        {updater.offerOpen && updater.offerState && (
+          <WhatsNewModal
+            open
+            mode="offer"
+            appName={strings.appName}
+            appIcon={appIconSvg}
+            repoUrl="https://github.com/Fuzen777/Shirei"
+            currentVersion={appInfo?.version ?? ""}
+            releases={updater.offerReleases}
+            offer={updater.offerState}
+            reducedMotion={prefersReducedMotion()}
+            manageTooltips={false}
+            onClose={updater.closeOffer}
+            onOpenExternal={(url) => void openExternalUrl(url)}
+            onInstallUpdate={() => {
+              updater.closeOffer()
+              void safeApplyUpdate()
+            }}
+            onCancelDownload={() => void updater.cancel()}
+            onRetryUpdate={() => void updater.download()}
+          />
+        )}
+        {whatsNewModal && !updater.offerOpen && (
           <WhatsNewModal
             open
             mode={whatsNewModal.mode}
@@ -630,7 +793,39 @@ export function App() {
             onOpenExternal={(url) => void openExternalUrl(url)}
           />
         )}
+        {restartPrompt && (
+          <Modal
+            title={strings.updater.restartTitle}
+            onClose={() => closeRestartPrompt(false)}
+            actions={
+              <>
+                <Button variant="ghost" onClick={() => closeRestartPrompt(false)}>
+                  {strings.updater.cancel}
+                </Button>
+                <Button variant="primary" onClick={() => closeRestartPrompt(true)}>
+                  {restartPrompt.action === "update"
+                    ? strings.updater.confirmUpdate
+                    : restartPrompt.action === "repair"
+                      ? strings.updater.confirmRepair
+                      : strings.updater.confirmMove}
+                </Button>
+              </>
+            }
+          >
+            <p className="text-sm text-fg-secondary">
+              {strings.updater.restartBody(restartPrompt.titles, restartPrompt.action)}
+            </p>
+            <ul className="flex flex-col gap-1 rounded-md border border-line bg-surface px-3 py-2 text-xs">
+              {restartPrompt.titles.map((title, idx) => (
+                <li key={`${title}-${idx}`} className="truncate font-medium">
+                  • {title}
+                </li>
+              ))}
+            </ul>
+          </Modal>
+        )}
       </div>
     </div>
+    </UpdaterContext>
   )
 }

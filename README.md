@@ -61,7 +61,7 @@ Hand edits apply live within a second, and Shirei only writes the keys you chang
 Grab either build from the [latest release](https://github.com/Fuzen777/Shirei/releases/latest) :
 
 - **Installer (`-setup.exe`)** - Installs for your account only (no admin rights), adds a Start menu shortcut and updates itself from GitHub releases.
-- **Portable (`-portable.zip`)** - Extract anywhere and run `Shirei.exe` ; an empty `.portable.txt` next to `Shirei.exe` keeps settings, history and registry undo snapshots in a local `data` folder instead of `%LocalAppData%\io.github.fuzen777.shirei` (portable copies don’t self-update).
+- **Portable (`-portable.zip`)** - Extract anywhere and run `Shirei.exe` ; includes `.meta.json` to keep settings, history and registry undo snapshots in a local `data` folder beside the app and updates itself from GitHub releases. You can switch between local `data` and `%LocalAppData%\io.github.fuzen777.shirei` anytime from Settings → **About**.
 
 The app isn’t code-signed, so Windows SmartScreen warns on first run : choose **More info**, then **Run anyway**. You can open the active data folder anytime from Settings → **About → Open Data Folder**.
 

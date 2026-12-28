@@ -1326,8 +1326,8 @@ dependencies = [
 
 [[package]]
 name = "fuzen-launch"
-version = "0.9.3"
-source = "git+https://github.com/Fuzen777/Fuzen-Kit?tag=v0.9.3#d0cf3e23dc6e9126a8cac05b2a17cf08ea322f8b"
+version = "0.10.0"
+source = "git+https://github.com/Fuzen777/Fuzen-Kit?tag=v0.10.0#19c09baa2ca9c4b51ddbdb9c0e6d9b86d79dde00"
 dependencies = [
  "serde",
  "serde_json",
@@ -4046,7 +4046,7 @@ checksum = "dc6fe69c597f9c37bfeeeeeb33da3530379845f10be461a66d16d03eca2ded77"
 
 [[package]]
 name = "shirei"
-version = "0.1.31"
+version = "0.1.32"
 dependencies = [
  "fuzen-launch",
  "serde_json",
@@ -4068,7 +4068,7 @@ dependencies = [
 
 [[package]]
 name = "shirei-core"
-version = "0.1.31"
+version = "0.1.32"
 dependencies = [
  "dirs",
  "encoding_rs",
@@ -4627,8 +4627,8 @@ dependencies = [
 
 [[package]]
 name = "tauri-plugin-fuzen-notifications"
-version = "0.9.3"
-source = "git+https://github.com/Fuzen777/Fuzen-Kit?tag=v0.9.3#d0cf3e23dc6e9126a8cac05b2a17cf08ea322f8b"
+version = "0.10.0"
+source = "git+https://github.com/Fuzen777/Fuzen-Kit?tag=v0.10.0#19c09baa2ca9c4b51ddbdb9c0e6d9b86d79dde00"
 dependencies = [
  "serde",
  "tauri",
@@ -4638,8 +4638,8 @@ dependencies = [
 
 [[package]]
 name = "tauri-plugin-fuzen-title-bar"
-version = "0.9.3"
-source = "git+https://github.com/Fuzen777/Fuzen-Kit?tag=v0.9.3#d0cf3e23dc6e9126a8cac05b2a17cf08ea322f8b"
+version = "0.10.0"
+source = "git+https://github.com/Fuzen777/Fuzen-Kit?tag=v0.10.0#19c09baa2ca9c4b51ddbdb9c0e6d9b86d79dde00"
 dependencies = [
  "serde",
  "tauri",
@@ -4649,8 +4649,8 @@ dependencies = [
 
 [[package]]
 name = "tauri-plugin-fuzen-updater"
-version = "0.9.3"
-source = "git+https://github.com/Fuzen777/Fuzen-Kit?tag=v0.9.3#d0cf3e23dc6e9126a8cac05b2a17cf08ea322f8b"
+version = "0.10.0"
+source = "git+https://github.com/Fuzen777/Fuzen-Kit?tag=v0.10.0#19c09baa2ca9c4b51ddbdb9c0e6d9b86d79dde00"
 dependencies = [
  "fuzen-launch",
  "serde",

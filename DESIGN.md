@@ -118,6 +118,12 @@ A `>_` prompt in Signature Blue (`#51a2ff`) on the shared dark rounded tile (`#1
 
 `Tooltip` follows the workspace's Tooltips section: a `--color-tooltip` chip with 12 px text, 8 px corners, no border, a shadow and an arrow pointing at its element; under it, or over it when there's no room. It centers on an element narrower than itself and starts at the left edge of a wider one. A label's later lines are `--color-on-tooltip-soft`; a shortcut follows as key caps on `--color-tooltip-key`. With `onlyWhenTruncated`, it shows only while its element is cut short. No component uses a native `title`.
 
+## Motion
+
+Follows the workspace's shared [Motion](../../DESIGN.md#motion) rules and tokens (`Selective Spring`, honoring `prefers-reduced-motion`).
+
+- **Active runs & streaming output**: Active script runs (both inline headers and compact run tabs or status pills) pair a `12 px` thin ring spinner with a quiet light-shimmer sweep across the active status text; streamed text resolves progressively through a `2.5 px` cross-blur (`210 ms` `--ease-surface`).
+
 ## Keyboard
 
 The window's shortcuts are matched by virtual key in `shortcuts.ts` (`windowShortcut`, `belongsToApp`, `typesIntoSearch`); FEATURES.md → Keyboard lists them. A terminal keeps every key but Ctrl+Tab and Ctrl+Shift chords. Escape in a field that reverts, a menu, a dialog or the find bar stops there.

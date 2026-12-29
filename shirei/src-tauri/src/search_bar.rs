@@ -24,7 +24,11 @@ use crate::tray::SHOW_RUN_EVENT;
 pub const LABEL: &str = "search-bar";
 const URL: &str = "index.html?window=search-bar";
 /// The window's title, which only screen readers and Alt+Tab show.
-const TITLE: &str = "Shirei Search";
+const TITLE: &str = if crate::IS_DEV_BUILD {
+    "Shirei Dev Search"
+} else {
+    "Shirei Search"
+};
 
 /// Sent to the bar with whether it is shown: it takes the keyboard when it opens and starts over once it's gone.
 const SHOWN_EVENT: &str = "search-bar-shown";

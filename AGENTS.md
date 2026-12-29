@@ -68,10 +68,12 @@ title: AGENTS
 - Once its work is on main, the thread runs `Scripts\Remove-Worktree.ps1 <worktree>`. It refuses the main checkout, a worktree whose HEAD isn't in main and one with uncommitted changes. Otherwise it removes the links in it (only the links), deletes its build folder when that's inside it or a `target-*` folder beside the checkout's that no other worktree builds into (never the checkout's own), then runs `git worktree remove` and `git worktree prune`.
 - A weekly scheduled task, Cap Build Folders (`PowerShell\Build Folders` in the Coding folder), cleans any build folder under `D:\Dev` that is over 40 GB while no build holds its lock, third-party crates included.
 
-### Development and Release Builds
+### Dev and Release Builds
 
 - The data folder is resolved via `fuzen-launch` (`.meta.json` beside the app root in release builds; legacy `.portable.txt` / `Portable.txt` auto-migrates on launch): either `data\` beside the app (`dataLocation: "local"`) or `%LocalAppData%\io.github.fuzen777.shirei` (`dataLocation: "appdata"`). Switch between them from Settings → About (`DataLocationRow`, restart-to-move). Development builds always stay isolated in `%LocalAppData%\io.github.fuzen777.shirei.dev` with data moves disabled.
-- A development build never registers autostart.
+- **Shirei Dev is a separate app** (`io.github.fuzen777.shirei.dev`), with its own data in `%LocalAppData%`. Every debug build is Dev, and so is an optimized one compiled with `FUZEN_CHANNEL=dev`. Ask `IS_DEV_BUILD` (`appInfo.isDev` in the UI), never `debug_assertions`, before touching data or the registry: Dev never registers or removes autostart and never updates itself.
+- Dev never gets the daily app's entries. `shirei_core::samples` gives it a few harmless scripts, once.
+- `Scripts\Shirei Dev - Build-Portable.cmd` builds Dev into `D:\Dev\Apps\Shirei Dev`, leaving the daily app alone. After changing `icons/source.svg`, redraw Dev's with Fuzen-Kit's `scripts/dev-icon.mjs` into `icons/dev/`.
 
 ## Technical Notes
 

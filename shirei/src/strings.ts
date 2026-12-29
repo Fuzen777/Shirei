@@ -4,6 +4,7 @@
  */
 export const strings = {
   appName: "Shirei",
+  devAppName: "Shirei Dev",
   version: (version: string) => `Version ${version}`,
   errors: {
     unexpected: "Something went wrong.",

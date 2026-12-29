@@ -1,5 +1,6 @@
 import { useState } from "react"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
+import type { AppInfo } from "./bindings/AppInfo"
 import type { BackgroundSettings } from "./bindings/BackgroundSettings"
 import type { Shortcut } from "./bindings/Shortcut"
 import type { ShortcutTarget } from "./bindings/ShortcutTarget"
@@ -7,13 +8,12 @@ import { backgroundOptions, changeShortcut, queryKeys, saveBackgroundOptions } f
 import { describeShortcutError, describeUnexpected, type ErrorDescription } from "./errors"
 import { strings } from "./strings"
 
-/** A development build never registers itself among Windows' startup apps (AGENTS.md → Development and Release Builds). */
-export const CAN_START_WITH_WINDOWS = !import.meta.env.DEV
-
 /** Settings → Background, as the settings and the first run's steps show it, and the ways to change it. A change that
  * fails leaves the settings as they were and says why in `error`. */
 export function useBackground() {
   const queryClient = useQueryClient()
+  /** Shirei Dev never registers itself among Windows' startup apps (AGENTS.md → Dev and Release Builds). */
+  const canStartWithWindows = !queryClient.getQueryData<AppInfo>(queryKeys.appInfo)?.isDev
   const options = useQuery({ queryKey: queryKeys.background, queryFn: backgroundOptions }).data
   const [error, setError] = useState<ErrorDescription | null>(null)
   /** Why the search bar's last keys were refused, which its own field shows. */
@@ -56,6 +56,7 @@ export function useBackground() {
 
   return {
     options,
+    canStartWithWindows,
     error,
     searchError,
     terminalError,

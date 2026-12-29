@@ -1,6 +1,6 @@
 import type { StartTab } from "../bindings/StartTab"
 import { strings } from "../strings"
-import { CAN_START_WITH_WINDOWS, useBackground } from "../useBackground"
+import { useBackground } from "../useBackground"
 import { useVirtualFolders } from "../useLibrary"
 import { Card } from "./Card"
 import { Checkbox, Field, SelectInput } from "./Field"
@@ -50,11 +50,11 @@ export function BackgroundSection() {
           <Checkbox
             label={strings.background.startWithWindows}
             checked={options.startWithWindows}
-            disabled={!CAN_START_WITH_WINDOWS}
+            disabled={!background.canStartWithWindows}
             onChange={(startWithWindows) => void background.save({ startWithWindows })}
           />
           <p className="text-xs text-fg-muted">
-            {CAN_START_WITH_WINDOWS ? strings.background.startWithWindowsHint : strings.background.startWithWindowsDevelopment}
+            {background.canStartWithWindows ? strings.background.startWithWindowsHint : strings.background.startWithWindowsDevelopment}
           </p>
         </div>
         <StartTabField startTab={options.startTab} onChange={(startTab) => void background.save({ startTab })} />

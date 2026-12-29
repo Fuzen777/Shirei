@@ -9,7 +9,6 @@ import {
   watchOpenedNotifications,
 } from "@fuzen/ui/tauri/react"
 import { Settings } from "lucide-react"
-import appIconSvg from "../src-tauri/icons/source.svg?raw"
 import type { AppInfo } from "./bindings/AppInfo"
 import type { Entry } from "./bindings/Entry"
 import type { IconColor } from "./bindings/IconColor"
@@ -59,6 +58,7 @@ import { closesWithoutConfirmation, inProgress } from "./runStatus"
 import { entryTitle } from "./search"
 import { inTerminal, isTextEntry, neighborRun, typesIntoSearch, windowShortcut } from "./shortcuts"
 import { saveLastPlace } from "./startPlace"
+import { useIdentity } from "./identity"
 import { strings } from "./strings"
 import { focusTerminal } from "./terminals"
 import { useAppearance } from "./useAppearance"
@@ -165,6 +165,7 @@ export function App({ initialPlace }: AppProps) {
     queryFn: getAppInfo,
     initialData: () => queryClient.getQueryData<AppInfo>(queryKeys.appInfo),
   })
+  const identity = useIdentity()
   const startedInTray = appInfo?.startedInTray ?? false
   const whatsNew = useWhatsNew(appInfo?.version)
   const checkedWhatsNewRef = useRef(false)
@@ -820,8 +821,8 @@ export function App({ initialPlace }: AppProps) {
           <WhatsNewModal
             open
             mode="offer"
-            appName={strings.appName}
-            appIcon={appIconSvg}
+            appName={identity.name}
+            appIcon={identity.icon}
             repoUrl="https://github.com/Fuzen777/Shirei"
             currentVersion={appInfo?.version ?? ""}
             releases={updater.offerReleases}
@@ -842,8 +843,8 @@ export function App({ initialPlace }: AppProps) {
           <WhatsNewModal
             open
             mode={whatsNewModal.mode}
-            appName={strings.appName}
-            appIcon={appIconSvg}
+            appName={identity.name}
+            appIcon={identity.icon}
             currentVersion={appInfo?.version ?? ""}
             previousVersion={whatsNewModal.previousVersion}
             releases={whatsNewModal.mode === "post-update" ? whatsNew.unseenReleases : whatsNew.releases}

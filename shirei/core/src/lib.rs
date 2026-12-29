@@ -19,6 +19,7 @@ pub mod providers;
 pub mod registry;
 pub mod roots;
 pub mod runner;
+pub mod samples;
 pub mod settings;
 mod sync;
 mod text;

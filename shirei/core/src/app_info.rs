@@ -10,6 +10,8 @@ use crate::appearance::ResolvedTheme;
 pub struct AppInfo {
     /// The app's version, from package.json.
     pub version: String,
+    /// Shirei Dev, which runs beside the daily app with its own data.
+    pub is_dev: bool,
     /// Whether this Windows build supports Windows 11's Mica backdrop.
     pub supports_mica_backdrop: bool,
     /// Whether this Windows build supports Acrylic translucency (Windows 10 v1809+ and Windows 11).

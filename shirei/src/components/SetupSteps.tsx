@@ -1,6 +1,6 @@
 import { useState } from "react"
 import { strings } from "../strings"
-import { CAN_START_WITH_WINDOWS, useBackground } from "../useBackground"
+import { useBackground } from "../useBackground"
 import { Button } from "./Button"
 import { Card } from "./Card"
 import { ShortcutField } from "./ShortcutField"
@@ -26,7 +26,7 @@ export function SetupSteps() {
         <p className="text-fg-secondary">
           {onShortcutStep
             ? strings.setup.shortcutBody
-            : CAN_START_WITH_WINDOWS
+            : background.canStartWithWindows
               ? strings.setup.startupBody
               : strings.background.startWithWindowsDevelopment}
         </p>
@@ -52,7 +52,7 @@ export function SetupSteps() {
             <Button size="sm" variant="ghost" onClick={() => finish(false)}>
               {strings.setup.skip}
             </Button>
-            <Button size="sm" variant="primary" disabled={!CAN_START_WITH_WINDOWS} onClick={() => finish(true)}>
+            <Button size="sm" variant="primary" disabled={!background.canStartWithWindows} onClick={() => finish(true)}>
               {strings.setup.startWithWindows}
             </Button>
           </div>

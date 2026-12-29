@@ -39,10 +39,13 @@ use tauri_plugin_window_state::{AppHandleExt, StateFlags};
 /// still leaves a window on screen.
 const SHOW_WINDOW_FALLBACK_DELAY: Duration = Duration::from_secs(3);
 
+/// Whether this is Shirei Dev, which runs beside the daily app with its own data, and never starts with Windows.
+pub const IS_DEV_BUILD: bool = tauri_plugin_fuzen_dev::is_dev_build!();
+
 /// Tauri application identifier used for release AppData storage.
 const APP_IDENTIFIER: &str = "io.github.fuzen777.shirei";
 
-/// Tauri application identifier used for development builds (kept isolated from release AppData).
+/// Tauri application identifier used for Shirei Dev (kept isolated from release AppData).
 const DEV_APP_IDENTIFIER: &str = "io.github.fuzen777.shirei.dev";
 
 /// Resolved data folder for the running build.
@@ -129,11 +132,11 @@ fn app_info(
     data_folder: State<'_, DataFolder>,
     location_meta: State<'_, DataLocationMeta>,
 ) -> AppInfo {
-    let (install_status, can_use_local_data, read_only_reason) = if cfg!(debug_assertions) {
+    let (install_status, can_use_local_data, read_only_reason) = if IS_DEV_BUILD {
         (
             location_meta.install_status,
             location_meta.can_use_local_data,
-            None,
+            Some("Every copy of Shirei Dev shares this folder.".to_owned()),
         )
     } else if let (Some(app_root), Some(app_data)) = (
         std::env::current_exe()
@@ -156,6 +159,7 @@ fn app_info(
     };
     AppInfo {
         version: app.package_info().version.to_string(),
+        is_dev: IS_DEV_BUILD,
         supports_mica_backdrop: backdrop.supports_mica(),
         supports_acrylic_backdrop: backdrop.supports_acrylic(),
         windows_build: windows_build(),
@@ -197,8 +201,10 @@ fn move_data_location(
     meta: State<'_, DataLocationMeta>,
     to_local: bool,
 ) -> Result<(), String> {
-    if cfg!(debug_assertions) {
-        return Err("Moving the data folder is disabled in development builds.".to_string());
+    if IS_DEV_BUILD {
+        return Err(
+            "Every copy of Shirei Dev shares one data folder, so it can't be moved.".to_string(),
+        );
     }
     let currently_local = meta.data_location == fuzen_launch::DataLocationKind::Local;
     if to_local == currently_local {
@@ -283,6 +289,7 @@ fn show_main_window_if_still_hidden(window: WebviewWindow) {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let mut context = tauri::generate_context!();
+    tauri_plugin_fuzen_dev::apply_channel(&mut context, IS_DEV_BUILD);
     let deelevate_opts =
         fuzen_launch::DeelevateOptions::new().with_opt_out_flag("--quit-for-publish=");
     if matches!(
@@ -301,7 +308,7 @@ pub fn run() {
         let _startup_args = tauri_plugin_fuzen_updater::handle_startup_args();
     }
 
-    let (updates_dir, initial_update_mode, location_meta) = if cfg!(debug_assertions) {
+    let (updates_dir, initial_update_mode, location_meta) = if IS_DEV_BUILD {
         let dev_dir = dev_app_data_dir().unwrap_or_else(|| PathBuf::from("data"));
         let other = real_app_data_dir().unwrap_or_else(|| dev_dir.clone());
         let mode = read_initial_update_mode(&dev_dir);
@@ -390,7 +397,7 @@ pub fn run() {
     let exit_slot = Arc::clone(&app_handle_slot);
     let setup_slot = Arc::clone(&app_handle_slot);
 
-    let builder = tauri::Builder::default()
+    let mut builder = tauri::Builder::default()
         .manage(location_meta)
         // First, as the plugin requires: a second launch focuses the running window instead of opening another copy,
         // unless it was launched with `--in-tray` (e.g. a duplicate startup launch), `--move-data`, or `--quit-for-publish`.
@@ -446,7 +453,12 @@ pub fn run() {
             icons::handle_protocol(ctx.app_handle(), request.uri().path())
         });
 
+    if IS_DEV_BUILD {
+        builder = builder.plugin(tauri_plugin_fuzen_dev::init());
+    }
+
     let updater_plugin = tauri_plugin_fuzen_updater::Builder::new()
+        .dev_build(IS_DEV_BUILD)
         .updates_dir(updates_dir)
         .initial_mode(initial_update_mode)
         .is_busy(move || {
@@ -507,7 +519,7 @@ pub fn run() {
                 &aumid,
                 background::APP_NAME,
                 &data_folder.join("notification-icon.png"),
-                include_bytes!("../icons/128x128.png"),
+                background::APP_ICON_PNG,
                 background::APP_NAME,
             );
             let database = Arc::new(Database::open(&data_folder.join("shirei.db"))?);
@@ -529,8 +541,12 @@ pub fn run() {
             )?)));
             let icon_cache = Arc::new(IconCache::new(data_folder.join("icons")));
             app.manage(icons::Icons(icon_cache.clone()));
+            let settings = Arc::new(SettingsStore::open(data_folder.join("settings.json"))?);
+            if IS_DEV_BUILD && let Err(error) = shirei_core::samples::add(&settings, &data_folder) {
+                eprintln!("Couldn't add the sample scripts: {error}");
+            }
             let library = library::Library::new(
-                Arc::new(SettingsStore::open(data_folder.join("settings.json"))?),
+                settings,
                 Arc::new(Index::new(
                     database,
                     icon_cache,

@@ -75,6 +75,7 @@ export const queryKeys = {
 /** What a browser shows in place of the app's answers. */
 const BROWSER_APP_INFO: AppInfo = {
   version: "browser",
+  isDev: false,
   supportsMicaBackdrop: false,
   supportsAcrylicBackdrop: false,
   windowsBuild: 0,

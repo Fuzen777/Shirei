@@ -22,7 +22,8 @@ pub const SHOW_RUN_EVENT: &str = "show-run";
 /// The tray's and the Quit question's text. The UI's lives in `src/strings.ts`; these are drawn by Windows, so they
 /// live here.
 mod text {
-    pub const APP_NAME: &str = "Shirei";
+    use crate::background::APP_NAME;
+
     pub const SHOW: &str = "Show";
     pub const QUIT: &str = "Quit";
 

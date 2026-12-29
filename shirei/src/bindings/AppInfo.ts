@@ -10,6 +10,10 @@ export type AppInfo = {
  */
 version: string, 
 /**
+ * Shirei Dev, which runs beside the daily app with its own data.
+ */
+isDev: boolean, 
+/**
  * Whether this Windows build supports Windows 11's Mica backdrop.
  */
 supportsMicaBackdrop: boolean, 

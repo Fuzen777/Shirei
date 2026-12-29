@@ -18,6 +18,7 @@ use tauri_plugin_global_shortcut::{
 };
 use tauri_plugin_notification::NotificationExt;
 
+use crate::IS_DEV_BUILD;
 use crate::focus_main_window;
 use crate::library::Library;
 use crate::search_bar;
@@ -27,10 +28,19 @@ const FOCUS_SEARCH_EVENT: &str = "focus-search";
 /// Sent when a new terminal's shortcut shows the window: the UI opens one, where New Terminal would.
 const NEW_TERMINAL_EVENT: &str = "new-terminal";
 
-pub const APP_ID: &str = "shirei";
-pub const APP_NAME: &str = "Shirei";
+pub const APP_ID: &str = if IS_DEV_BUILD { "shirei-dev" } else { "shirei" };
+pub const APP_NAME: &str = if IS_DEV_BUILD { "Shirei Dev" } else { "Shirei" };
 pub const OVERLAY_URL: &str = "index.html?window=fuzen-toasts";
-pub const APP_ICON_SVG: &str = include_str!("../icons/source.svg");
+pub const APP_ICON_SVG: &str = if IS_DEV_BUILD {
+    include_str!("../icons/dev/icon-dev.svg")
+} else {
+    include_str!("../icons/source.svg")
+};
+pub const APP_ICON_PNG: &[u8] = if IS_DEV_BUILD {
+    include_bytes!("../icons/dev/128x128.png")
+} else {
+    include_bytes!("../icons/128x128.png")
+};
 
 pub fn app_identity() -> AppIdentity {
     AppIdentity {
@@ -104,7 +114,7 @@ pub fn start(app: &AppHandle, settings: &BackgroundSettings) {
         search_bar::prepare(app, true);
     }
     if settings.start_with_windows
-        && !cfg!(debug_assertions)
+        && !IS_DEV_BUILD
         && let Ok(exe) = std::env::current_exe()
     {
         let _ = enable_autostart(&exe);
@@ -202,8 +212,9 @@ pub fn save_background_options(
     options: BackgroundSettings,
 ) -> Result<BackgroundSettings, String> {
     let previous = library.settings.get().background;
-    let start_with_windows = options.start_with_windows && !cfg!(debug_assertions);
-    if start_with_windows != previous.start_with_windows {
+    let start_with_windows = options.start_with_windows && !IS_DEV_BUILD;
+    // Windows' entry belongs to the daily app: Dev neither adds nor removes it.
+    if !IS_DEV_BUILD && start_with_windows != previous.start_with_windows {
         let changed = if start_with_windows {
             let exe = std::env::current_exe().map_err(|error| error.to_string())?;
             enable_autostart(&exe)

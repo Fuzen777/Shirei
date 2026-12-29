@@ -1,9 +1,9 @@
 import { useState } from "react"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { DataLocationRow, WhatsNewAboutCard } from "@fuzen/ui/react"
-import appIconSvg from "../../src-tauri/icons/source.svg?raw"
 import { getAppInfo, moveDataLocation, openDataFolder, openExternalUrl, queryKeys, releasePageOf } from "../api"
 import { describeUnexpected, type ErrorDescription } from "../errors"
+import { useIdentity } from "../identity"
 import { strings } from "../strings"
 import { useShireiUpdater } from "../UpdaterContext"
 import { useWhatsNew } from "../useWhatsNew"
@@ -15,6 +15,7 @@ const text = strings.about
 /** Settings → About: unified version/updates card and data location switcher. */
 export function AboutSection({ onOpenWhatsNew }: { onOpenWhatsNew: () => void }) {
   const queryClient = useQueryClient()
+  const identity = useIdentity()
   const { data: appInfo } = useQuery({
     queryKey: queryKeys.appInfo,
     queryFn: getAppInfo,
@@ -58,15 +59,15 @@ export function AboutSection({ onOpenWhatsNew }: { onOpenWhatsNew: () => void })
   return (
     <Section title={text.title}>
       <WhatsNewAboutCard
-        appName={strings.appName}
-        appIcon={appIconSvg}
+        appName={identity.name}
+        appIcon={identity.icon}
         version={appInfo?.version ?? ""}
         hasUnseen={whatsNew.hasUnseen}
         autoOpen={whatsNew.options?.autoOpen ?? true}
         onOpenWhatsNew={onOpenWhatsNew}
         onToggleAutoOpen={(autoOpen) => void whatsNew.setAutoOpen(autoOpen)}
         updater={
-          updater?.snapshot
+          updater?.snapshot && !identity.isDev
             ? {
                 snapshot: updater.snapshot,
                 idleActivityDetail: strings.updater.idleActivityDetail,
